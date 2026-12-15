@@ -1,0 +1,214 @@
+export type Language = 'en' | 'ur';
+
+export type AdCondition = 'New' | 'Used';
+
+export type AdStatus = 'pending' | 'approved' | 'rejected' | 'sold';
+
+export type UserStatus = 'active' | 'suspended';
+
+export type ReportReason =
+  | 'Fraud / Scam'
+  | 'Prohibited Item'
+  | 'Duplicate / Spam'
+  | 'Wrong Category'
+  | 'Fake Price / Misleading'
+  | 'Other';
+
+export type ReportStatus = 'open' | 'reviewed' | 'dismissed';
+
+export type SortOption = 'latest' | 'lowest' | 'highest' | 'featured';
+
+export type PageView =
+  | 'home'
+  | 'browse'
+  | 'ad-detail'
+  | 'post-ad'
+  | 'edit-ad'
+  | 'dashboard'
+  | 'messages'
+  | 'admin'
+  | 'about'
+  | 'contact'
+  | 'privacy'
+  | 'terms';
+
+/**
+ * Validation constants synchronized with firebase-blueprint.json & firestore.rules.
+ */
+export const FIELD_LIMITS = {
+  ID_REGEX: /^[a-zA-Z0-9_-]+$/,
+  ID_MAX: 128,
+  DISPLAY_NAME_MAX: 80,
+  CITY_MAX: 60,
+  AREA_MAX: 100,
+  PHONE_MIN: 7,
+  PHONE_MAX: 25,
+  EMAIL_MAX: 160,
+  URL_MAX: 600,
+  AD_TITLE_MIN: 3,
+  AD_TITLE_MAX: 120,
+  AD_DESC_MIN: 10,
+  AD_DESC_MAX: 4000,
+  AD_PRICE_MAX: 10000000000,
+  AD_IMAGES_MIN: 1,
+  AD_IMAGES_MAX: 8,
+  REJECTION_REASON_MAX: 300,
+  CHAT_MESSAGE_MAX: 1000,
+  REPORT_DETAILS_MAX: 1000,
+  BANNER_TITLE_MAX: 120,
+} as const;
+
+export const BOOTSTRAP_ADMIN_EMAIL = 'imran007khi@gmail.com';
+
+export interface UserPublic {
+  uid: string;
+  displayName: string;
+  photoURL?: string;
+  city?: string;
+  area?: string;
+  status: UserStatus;
+  adsCount?: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface UserPrivate {
+  uid: string;
+  email?: string;
+  phone?: string;
+  updatedAt?: unknown;
+}
+
+export interface AdminRole {
+  uid: string;
+  email: string;
+  role: 'super_admin' | 'moderator';
+  createdAt?: unknown;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  nameUr: string;
+  iconName: string;
+  subcategories: string[];
+  order: number;
+  isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface Advertisement {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  ownerPhoto?: string;
+  title: string;
+  description: string;
+  categoryId: string;
+  categoryName: string;
+  subcategory: string;
+  price: number;
+  negotiable: boolean;
+  condition: AdCondition;
+  city: string;
+  area: string;
+  contactPhone: string;
+  images: string[];
+  videoUrl?: string;
+  status: AdStatus;
+  featured: boolean;
+  rejectionReason?: string;
+  viewsCount: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  // Client-only flags for sample preview separation
+  isSample?: boolean;
+  sampleDateLabel?: string;
+}
+
+export interface Favorite {
+  adId: string;
+  userId: string;
+  createdAt?: unknown;
+}
+
+export interface Chat {
+  id: string;
+  adId: string;
+  adTitle: string;
+  adImage?: string;
+  adPrice: number;
+  buyerId: string;
+  buyerName: string;
+  sellerId: string;
+  sellerName: string;
+  lastMessage: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  createdAt?: unknown;
+}
+
+export interface Report {
+  id: string;
+  adId: string;
+  adTitle: string;
+  reporterId: string;
+  reporterName: string;
+  reason: ReportReason;
+  details?: string;
+  status: ReportStatus;
+  adminNotes?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface Banner {
+  id: string;
+  title: string;
+  titleUr: string;
+  subtitle: string;
+  subtitleUr: string;
+  ctaText: string;
+  ctaTextUr: string;
+  targetCategory?: string;
+  isActive: boolean;
+  order: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface WebsiteSettings {
+  siteName: string;
+  announcementText?: string;
+  announcementTextUr?: string;
+  showAnnouncement: boolean;
+  supportEmail?: string;
+  supportPhone?: string;
+  apkEnabled?: boolean;
+  apkUrl?: string;
+  apkVersion?: string;
+  apkFileName?: string;
+  apkFileSize?: string;
+  apkReleaseNotes?: string;
+  apkUpdatedAt?: string;
+  updatedAt?: unknown;
+}
+
+export interface ActivityLog {
+  id: string;
+  actorId: string;
+  actorName: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  summary: string;
+  createdAt?: unknown;
+}

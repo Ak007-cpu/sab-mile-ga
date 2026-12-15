@@ -1,0 +1,208 @@
+import type { Category } from '../types/marketplace';
+
+export const DEFAULT_CATEGORIES: Category[] = [
+  {
+    id: 'mobiles-tablets',
+    name: 'Mobiles & Tablets',
+    nameUr: 'موبائل اور ٹیبلیٹس',
+    iconName: 'Smartphone',
+    subcategories: ['Smartphones', 'Tablets', 'Mobile Accessories', 'Smart Watches', 'PTA Approved Phones'],
+    order: 1,
+    isActive: true,
+  },
+  {
+    id: 'electronics-appliances',
+    name: 'Electronics & Home Appliances',
+    nameUr: 'الیکٹرانکس اور گھریلو آلات',
+    iconName: 'Tv',
+    subcategories: ['Laptops & Computers', 'TV & Audio', 'AC & Coolers', 'Refrigerators', 'Solar & UPS', 'Kitchen Appliances'],
+    order: 2,
+    isActive: true,
+  },
+  {
+    id: 'vehicles',
+    name: 'Vehicles',
+    nameUr: 'گاڑیاں',
+    iconName: 'Truck',
+    subcategories: ['Buses & Vans', 'Auto Parts', 'Rickshaws & Chingchi', 'Tractors & Trailers', 'Spare Parts'],
+    order: 3,
+    isActive: true,
+  },
+  {
+    id: 'cars',
+    name: 'Cars',
+    nameUr: 'کاریں',
+    iconName: 'Car',
+    subcategories: ['Sedan', 'Hatchback', 'SUV & Crossover', 'Hybrid Cars', 'Imported Cars', 'Commercial Cars'],
+    order: 4,
+    isActive: true,
+  },
+  {
+    id: 'motorcycles',
+    name: 'Motorcycles',
+    nameUr: 'موٹر سائیکلیں',
+    iconName: 'Bike',
+    subcategories: ['70cc & 125cc Bikes', '150cc & Touring', 'Sports Bikes', 'Electric Bikes & Scooters', 'Helmets & Gear'],
+    order: 5,
+    isActive: true,
+  },
+  {
+    id: 'property-sale',
+    name: 'Property for Sale',
+    nameUr: 'جائیداد برائے فروخت',
+    iconName: 'Home',
+    subcategories: ['Houses & Villas', 'Apartments & Flats', 'Residential Plots', 'Commercial Shops', 'Farmhouses'],
+    order: 6,
+    isActive: true,
+  },
+  {
+    id: 'property-rent',
+    name: 'Property for Rent',
+    nameUr: 'جائیداد برائے کرایہ',
+    iconName: 'Building2',
+    subcategories: ['Portions & Houses', 'Apartments', 'Rooms & Hostels', 'Offices & Shops', 'Warehouses'],
+    order: 7,
+    isActive: true,
+  },
+  {
+    id: 'furniture-decor',
+    name: 'Furniture & Home Decor',
+    nameUr: 'فرنیچر اور گھر کی سجاوٹ',
+    iconName: 'Sofa',
+    subcategories: ['Sofas & Chairs', 'Beds & Wardrobes', 'Dining Tables', 'Office Furniture', 'Carpets & Curtains'],
+    order: 8,
+    isActive: true,
+  },
+  {
+    id: 'fashion-beauty',
+    name: 'Fashion & Beauty',
+    nameUr: 'فیشن اور خوبصورتی',
+    iconName: 'Shirt',
+    subcategories: ['Men Clothing', 'Women Clothing', 'Watches & Jewellery', 'Footwear & Bags', 'Fragrances & Skincare'],
+    order: 9,
+    isActive: true,
+  },
+  {
+    id: 'jobs',
+    name: 'Jobs',
+    nameUr: 'نوکریاں',
+    iconName: 'Briefcase',
+    subcategories: ['IT & Software', 'Sales & Marketing', 'Accounting & Finance', 'Customer Support', 'Drivers & Delivery', 'Teaching'],
+    order: 10,
+    isActive: true,
+  },
+  {
+    id: 'services',
+    name: 'Services',
+    nameUr: 'خدمات',
+    iconName: 'Wrench',
+    subcategories: ['Home Maintenance & AC Repair', 'Web & Software', 'Movers & Packers', 'Catering & Events', 'Tuition & Courses'],
+    order: 11,
+    isActive: true,
+  },
+  {
+    id: 'animals-pets',
+    name: 'Animals & Pets',
+    nameUr: 'جانور اور پالتو جانور',
+    iconName: 'PawPrint',
+    subcategories: ['Cats & Kittens', 'Dogs', 'Birds & Parrots', 'Livestock & Goats', 'Pet Food & Accessories'],
+    order: 12,
+    isActive: true,
+  },
+  {
+    id: 'sports-hobbies',
+    name: 'Sports & Hobbies',
+    nameUr: 'کھیل اور مشاغل',
+    iconName: 'Dumbbell',
+    subcategories: ['Cricket & Football Gear', 'Gym & Fitness', 'Bicycles', 'Musical Instruments', 'Books & Collectibles'],
+    order: 13,
+    isActive: true,
+  },
+  {
+    id: 'business-industrial',
+    name: 'Business & Industrial',
+    nameUr: 'کاروبار اور صنعت',
+    iconName: 'Factory',
+    subcategories: ['Generators & Power', 'Shop & Restaurant Equipment', 'Medical Equipment', 'Agriculture Machinery', 'Wholesale Lots'],
+    order: 14,
+    isActive: true,
+  },
+  {
+    id: 'other-products',
+    name: 'Other Products',
+    nameUr: 'دیگر مصنوعات',
+    iconName: 'Package',
+    subcategories: ['Kids & Baby Gear', 'Travel Luggage', 'Art & Handicrafts', 'General Items'],
+    order: 15,
+    isActive: true,
+  },
+];
+
+export interface CityInfo {
+  name: string;
+  nameUr: string;
+  areas: string[];
+}
+
+export const PAKISTAN_CITIES: CityInfo[] = [
+  {
+    name: 'Karachi',
+    nameUr: 'کراچی',
+    areas: ['DHA Defence', 'Clifton', 'Gulshan-e-Iqbal', 'Gulistan-e-Jauhar', 'PECHS', 'North Nazimabad', 'Bahria Town Karachi', 'Saddar', 'Malir', 'Korangi'],
+  },
+  {
+    name: 'Lahore',
+    nameUr: 'لاہور',
+    areas: ['DHA Defence', 'Gulberg', 'Model Town', 'Johar Town', 'Bahria Town Lahore', 'Wapda Town', 'Cavalry Ground', 'Iqbal Town', 'Cantt', 'Askari'],
+  },
+  {
+    name: 'Islamabad',
+    nameUr: 'اسلام آباد',
+    areas: ['F-6', 'F-7', 'F-8', 'F-10', 'F-11', 'G-11', 'G-13', 'E-11', 'DHA Islamabad', 'Bahria Enclave', 'I-8'],
+  },
+  {
+    name: 'Rawalpindi',
+    nameUr: 'راولپنڈی',
+    areas: ['Bahria Town Rawalpindi', 'Saddar', 'Chaklala Scheme 3', 'Satellite Town', 'Peshawar Road', 'Adiala Road', 'Gulraiz'],
+  },
+  {
+    name: 'Faisalabad',
+    nameUr: 'فیصل آباد',
+    areas: ['Peoples Colony', 'Madina Town', 'D Ground', 'Kohinoor City', 'Samanabad', 'Satiana Road'],
+  },
+  {
+    name: 'Multan',
+    nameUr: 'ملتان',
+    areas: ['DHA Multan', 'Model Town', 'Cantt', 'Gulgasht Colony', 'Wapda Town', 'Bosan Road'],
+  },
+  {
+    name: 'Peshawar',
+    nameUr: 'پشاور',
+    areas: ['Hayatabad', 'University Town', 'Saddar', 'Warsak Road', 'DHA Peshawar', 'Gulbahar'],
+  },
+  {
+    name: 'Quetta',
+    nameUr: 'کوئٹہ',
+    areas: ['Jinnah Town', 'Cantt', 'Samungli Road', 'Sariab Road', 'Model Town'],
+  },
+  {
+    name: 'Sialkot',
+    nameUr: 'سیالکوٹ',
+    areas: ['Cantt', 'Model Town', 'Kashmir Road', 'Paris Road', 'Citi Housing'],
+  },
+  {
+    name: 'Gujranwala',
+    nameUr: 'گوجرانوالہ',
+    areas: ['DHA Gujranwala', 'Model Town', 'Satellite Town', 'Master City', 'Citi Housing'],
+  },
+  {
+    name: 'Hyderabad',
+    nameUr: 'حیدرآباد',
+    areas: ['Qasimabad', 'Latifabad', 'Autobhan Road', 'Saddar', 'Cantt'],
+  },
+  {
+    name: 'Bahawalpur',
+    nameUr: 'بہاولپور',
+    areas: ['Model Town A', 'Model Town B', 'DHA Bahawalpur', 'Satellite Town'],
+  },
+];

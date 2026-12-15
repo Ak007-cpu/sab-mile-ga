@@ -1,0 +1,1498 @@
+import { useEffect, useMemo, useState } from 'react';
+import { GoogleAuthProvider, signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
+import {
+  Activity,
+  AlertTriangle,
+  Ban,
+  Check,
+  Download,
+  Edit3,
+  Eye,
+  FolderKanban,
+  LayoutDashboard,
+  Megaphone,
+  Plus,
+  Search,
+  Shield,
+  Smartphone,
+  Star,
+  Trash2,
+  Upload,
+  UserCheck,
+  Users,
+  X,
+} from 'lucide-react';
+import { useApp } from '../contexts/AppContext';
+import { DEFAULT_CATEGORIES } from '../data/categoriesAndCities';
+import { formatPKR, formatTimeAgo } from '../i18n/translations';
+import { auth } from '../lib/firebase';
+import { deleteAdminApkFile, uploadAdminApk } from '../lib/mediaUpload';
+import {
+  adminDeleteBanner,
+  adminDeleteCategory,
+  adminModerateAd,
+  adminSaveBanner,
+  adminSaveCategory,
+  adminSaveWebsiteSettings,
+  adminSetUserStatus,
+  adminToggleFeatured,
+  adminUpdateAdFull,
+  adminUpdateReport,
+  deleteAdvertisement,
+  grantAdminRole,
+  listAdmins,
+  logActivity,
+  revokeAdminRole,
+  subscribeActivityAdmin,
+  subscribeAllAdsAdmin,
+  subscribeAllBannersAdmin,
+  subscribeAllCategoriesAdmin,
+  subscribeAllUsersAdmin,
+  subscribeReportsAdmin,
+} from '../services/marketplaceService';
+import {
+  BOOTSTRAP_ADMIN_EMAIL,
+  type ActivityLog,
+  type AdminRole,
+  type AdStatus,
+  type Advertisement,
+  type Banner,
+  type Category,
+  type Report,
+  type UserPublic,
+} from '../types/marketplace';
+
+type AdminTab = 'overview' | 'ads' | 'users' | 'categories' | 'reports' | 'banners' | 'apk';
+
+export function AdminDashboardView() {
+  const { authReady, firebaseUser, userProfile, isAdmin, siteSettings, handleLogout, refreshProfile, notify } = useApp();
+  const [tab, setTab] = useState<AdminTab>('overview');
+
+  // Admin Login Form state (separate portal login)
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginError, setLoginError] = useState('');
+
+  // Admin Data Streams
+  const [allAds, setAllAds] = useState<Advertisement[]>([]);
+  const [allUsers, setAllUsers] = useState<UserPublic[]>([]);
+  const [adminCats, setAdminCats] = useState<Category[]>([]);
+  const [reports, setReports] = useState<Report[]>([]);
+  const [banners, setBanners] = useState<Banner[]>([]);
+  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
+  const [adminsList, setAdminsList] = useState<AdminRole[]>([]);
+
+  // Filters & Modals
+  const [adSearch, setAdSearch] = useState('');
+  const [adStatusFilter, setAdStatusFilter] = useState<'all' | AdStatus>('all');
+  const [userSearch, setUserSearch] = useState('');
+  const [inspectUser, setInspectUser] = useState<UserPublic | null>(null);
+  const [rejectModalAd, setRejectModalAd] = useState<Advertisement | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [editAdModal, setEditAdModal] = useState<Advertisement | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editPrice, setEditPrice] = useState('');
+  const [editStatus, setEditStatus] = useState<AdStatus>('approved');
+
+  // Category Form
+  const [catName, setCatName] = useState('');
+  const [catNameUr, setCatNameUr] = useState('');
+  const [catIcon, setCatIcon] = useState('Package');
+  const [catSubs, setCatSubs] = useState('');
+  const [catOrder, setCatOrder] = useState('16');
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+
+  // Banner & Settings Form
+  const [bannerTitle, setBannerTitle] = useState('');
+  const [bannerTitleUr, setBannerTitleUr] = useState('');
+  const [bannerSub, setBannerSub] = useState('');
+  const [bannerSubUr, setBannerSubUr] = useState('');
+  const [bannerCta, setBannerCta] = useState('Browse Ads');
+  const [bannerCtaUr, setBannerCtaUr] = useState('اشتہارات دیکھیں');
+  const [announcementText, setAnnouncementText] = useState(siteSettings.announcementText || '');
+  const [announcementTextUr, setAnnouncementTextUr] = useState(siteSettings.announcementTextUr || '');
+  const [showAnnouncement, setShowAnnouncement] = useState(siteSettings.showAnnouncement);
+  const [supportEmail, setSupportEmail] = useState(siteSettings.supportEmail || 'support@sabmilega.pk');
+  const [supportPhone, setSupportPhone] = useState(siteSettings.supportPhone || '+92 300 000 0000');
+
+  // Android APK Management Form
+  const [apkEnabled, setApkEnabled] = useState(Boolean(siteSettings.apkEnabled));
+  const [apkUrl, setApkUrl] = useState(siteSettings.apkUrl || '');
+  const [apkVersion, setApkVersion] = useState(siteSettings.apkVersion || 'v1.0.0');
+  const [apkFileName, setApkFileName] = useState(siteSettings.apkFileName || 'SAB-MILE-GA.apk');
+  const [apkFileSize, setApkFileSize] = useState(siteSettings.apkFileSize || '');
+  const [apkReleaseNotes, setApkReleaseNotes] = useState(siteSettings.apkReleaseNotes || '');
+  const [apkUploading, setApkUploading] = useState(false);
+  const [apkProgress, setApkProgress] = useState(0);
+
+  // Keep settings form synchronized when live Firestore settings load or update
+  useEffect(() => {
+    setAnnouncementText(siteSettings.announcementText || '');
+    setAnnouncementTextUr(siteSettings.announcementTextUr || '');
+    setShowAnnouncement(Boolean(siteSettings.showAnnouncement));
+    setSupportEmail(siteSettings.supportEmail || 'support@sabmilega.pk');
+    setSupportPhone(siteSettings.supportPhone || '+92 300 000 0000');
+    setApkEnabled(Boolean(siteSettings.apkEnabled));
+    setApkUrl(siteSettings.apkUrl || '');
+    setApkVersion(siteSettings.apkVersion || 'v1.0.0');
+    setApkFileName(siteSettings.apkFileName || 'SAB-MILE-GA.apk');
+    setApkFileSize(siteSettings.apkFileSize || '');
+    setApkReleaseNotes(siteSettings.apkReleaseNotes || '');
+  }, [siteSettings]);
+
+  // Subscribe only when verified Admin
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !isAdmin) return;
+    const u1 = subscribeAllAdsAdmin(setAllAds);
+    const u2 = subscribeAllUsersAdmin(setAllUsers);
+    const u3 = subscribeAllCategoriesAdmin(setAdminCats);
+    const u4 = subscribeReportsAdmin(setReports);
+    const u5 = subscribeAllBannersAdmin(setBanners);
+    const u6 = subscribeActivityAdmin(setActivityLogs);
+    listAdmins().then(setAdminsList);
+    return () => {
+      u1();
+      u2();
+      u3();
+      u4();
+      u5();
+      u6();
+    };
+  }, [authReady, firebaseUser, isAdmin]);
+
+  const stats = useMemo(() => {
+    return {
+      totalUsers: allUsers.length,
+      totalAds: allAds.length,
+      pendingAds: allAds.filter((a) => a.status === 'pending').length,
+      approvedAds: allAds.filter((a) => a.status === 'approved').length,
+      rejectedAds: allAds.filter((a) => a.status === 'rejected').length,
+      reportedAds: reports.filter((r) => r.status === 'open').length,
+      totalCategories: adminCats.length > 0 ? adminCats.length : DEFAULT_CATEGORIES.length,
+    };
+  }, [allUsers, allAds, reports, adminCats]);
+
+  const filteredAds = useMemo(() => {
+    const q = adSearch.trim().toLowerCase();
+    return allAds
+      .filter((a) => {
+        if (adStatusFilter !== 'all' && a.status !== adStatusFilter) return false;
+        if (q) {
+          const hay = `${a.id} ${a.title} ${a.ownerName} ${a.city} ${a.categoryName}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const aTime = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+        const bTime = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+        return bTime - aTime;
+      });
+  }, [allAds, adSearch, adStatusFilter]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return allUsers.filter((u) => {
+      if (!q) return true;
+      return `${u.uid} ${u.displayName} ${u.city || ''}`.toLowerCase().includes(q);
+    });
+  }, [allUsers, userSearch]);
+
+  const handleAdminGoogleLogin = async () => {
+    setLoginError('');
+    setLoginLoading(true);
+    try {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+      await refreshProfile();
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Admin sign-in failed.');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleAdminEmailLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoginLoading(true);
+    try {
+      await signInWithEmailAndPassword(auth, adminEmail.trim(), adminPassword);
+      await refreshProfile();
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : 'Invalid administrator credentials.');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  // Dedicated Separate Admin Security Portal Gate
+  if (!authReady) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-16 text-center text-sm text-slate-500">
+        Verifying administrator session...
+      </div>
+    );
+  }
+
+  if (!firebaseUser || !isAdmin) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-14">
+        <div className="bg-white border border-slate-200 rounded-2xl p-8 space-y-5">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-slate-900 text-white flex items-center justify-center">
+              <Shield className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold text-slate-900">Admin Security Portal</h1>
+              <p className="text-xs text-slate-500">Restricted role-based control center</p>
+            </div>
+          </div>
+
+          {firebaseUser && !isAdmin ? (
+            <div className="space-y-4">
+              <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-1">
+                <p className="font-bold">Access Denied: Administrator Privileges Required</p>
+                <p>
+                  Signed in as <span className="font-semibold">{firebaseUser.email || firebaseUser.phoneNumber}</span>, which
+                  does not have an administrator role in Firestore.
+                </p>
+                <p className="pt-1 text-rose-700">
+                  Authorized admin account: {BOOTSTRAP_ADMIN_EMAIL} (or UID added to /admins collection).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full py-2.5 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Sign Out &amp; Switch Account
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {loginError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                  {loginError}
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={loginLoading}
+                onClick={handleAdminGoogleLogin}
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition-colors disabled:opacity-60"
+              >
+                {loginLoading ? 'Authenticating...' : 'Admin Sign In with Google'}
+              </button>
+
+              <div className="relative text-center">
+                <span className="text-[11px] text-slate-400 bg-white px-2 relative z-10">or Admin Email</span>
+                <div className="border-t border-slate-200 absolute inset-x-0 top-1/2" />
+              </div>
+
+              <form onSubmit={handleAdminEmailLogin} className="space-y-3">
+                <input
+                  type="email"
+                  required
+                  value={adminEmail}
+                  onChange={(e) => setAdminEmail(e.target.value)}
+                  placeholder="Admin email"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg"
+                />
+                <input
+                  type="password"
+                  required
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  placeholder="Password"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg"
+                />
+                <button
+                  type="submit"
+                  disabled={loginLoading}
+                  className="w-full py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-sm font-semibold"
+                >
+                  Sign In to Admin Panel
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const adminName = userProfile?.displayName || firebaseUser.email || 'Administrator';
+
+  const handleSyncDefaultCategories = async () => {
+    try {
+      for (const cat of DEFAULT_CATEGORIES) {
+        await adminSaveCategory(cat, true);
+      }
+      notify('All 15 default categories synced to Firestore.', 'success');
+    } catch {
+      notify('Failed to sync categories.', 'error');
+    }
+  };
+
+  const handleSaveCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const id =
+      editingCatId ||
+      catName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+    if (!id) return;
+    try {
+      await adminSaveCategory(
+        {
+          id,
+          name: catName.trim(),
+          nameUr: catNameUr.trim() || catName.trim(),
+          iconName: catIcon,
+          subcategories: catSubs
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+          order: Number(catOrder) || 1,
+          isActive: true,
+        },
+        !editingCatId
+      );
+      setCatName('');
+      setCatNameUr('');
+      setCatSubs('');
+      setEditingCatId(null);
+      notify('Category saved.', 'success');
+    } catch {
+      notify('Could not save category.', 'error');
+    }
+  };
+
+  const handleSaveBanner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const id = `banner_${Date.now()}`;
+    try {
+      await adminSaveBanner(
+        {
+          id,
+          title: bannerTitle.trim(),
+          titleUr: bannerTitleUr.trim() || bannerTitle.trim(),
+          subtitle: bannerSub.trim(),
+          subtitleUr: bannerSubUr.trim() || bannerSub.trim(),
+          ctaText: bannerCta.trim() || 'Browse',
+          ctaTextUr: bannerCtaUr.trim() || 'دیکھیں',
+          isActive: true,
+          order: banners.length + 1,
+        },
+        true
+      );
+      setBannerTitle('');
+      setBannerTitleUr('');
+      setBannerSub('');
+      setBannerSubUr('');
+      notify('Banner created.', 'success');
+    } catch {
+      notify('Could not save banner.', 'error');
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await adminSaveWebsiteSettings({
+        siteName: 'SAB MILE GA',
+        announcementText: announcementText.trim(),
+        announcementTextUr: announcementTextUr.trim(),
+        showAnnouncement,
+        supportEmail: supportEmail.trim(),
+        supportPhone: supportPhone.trim(),
+      });
+      notify('Website settings saved.', 'success');
+    } catch {
+      notify('Could not save settings.', 'error');
+    }
+  };
+
+  const isSafeApkLink = (url: string) => {
+    const trimmed = url.trim();
+    return trimmed.startsWith('/api/apk/download/') || trimmed.startsWith('https://');
+  };
+
+  const handleApkFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const previousUrl = apkUrl;
+    setApkUploading(true);
+    setApkProgress(0);
+    try {
+      const uploaded = await uploadAdminApk(file, setApkProgress);
+      const nextFileName = (uploaded.originalName || apkFileName || 'SAB-MILE-GA.apk').slice(0, 120);
+      const nextVersion = apkVersion.trim().slice(0, 40) || 'v1.0.0';
+      const nextNotes = apkReleaseNotes.trim().slice(0, 500);
+      const nowIso = new Date().toISOString();
+
+      await adminSaveWebsiteSettings({
+        siteName: 'SAB MILE GA',
+        announcementText: announcementText.trim(),
+        announcementTextUr: announcementTextUr.trim(),
+        showAnnouncement,
+        supportEmail: supportEmail.trim(),
+        supportPhone: supportPhone.trim(),
+        apkEnabled: true,
+        apkUrl: uploaded.url,
+        apkVersion: nextVersion,
+        apkFileName: nextFileName,
+        apkFileSize: uploaded.sizeLabel,
+        apkReleaseNotes: nextNotes,
+        apkUpdatedAt: nowIso,
+      });
+
+      if (previousUrl && previousUrl !== uploaded.url && previousUrl.startsWith('/api/apk/download/')) {
+        await deleteAdminApkFile(previousUrl).catch(() => undefined);
+      }
+
+      setApkUrl(uploaded.url);
+      setApkFileName(nextFileName);
+      setApkFileSize(uploaded.sizeLabel);
+      setApkEnabled(true);
+
+      await logActivity(
+        firebaseUser.uid,
+        adminName,
+        'apk_uploaded',
+        'settings',
+        'site',
+        `Uploaded Android APK ${nextFileName} (${uploaded.sizeLabel})`
+      );
+      notify('Android APK uploaded and published for download!', 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'APK upload failed.', 'error');
+    } finally {
+      setApkUploading(false);
+    }
+  };
+
+  const handleSaveApkSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanUrl = apkUrl.trim();
+    if (cleanUrl && !isSafeApkLink(cleanUrl)) {
+      notify('APK URL must be an uploaded /api/apk/download/... file or an https:// link.', 'error');
+      return;
+    }
+    if (apkEnabled && !cleanUrl) {
+      notify('Upload an .apk file or enter a valid https:// APK download link before enabling.', 'error');
+      return;
+    }
+
+    try {
+      await adminSaveWebsiteSettings({
+        siteName: 'SAB MILE GA',
+        announcementText: announcementText.trim(),
+        announcementTextUr: announcementTextUr.trim(),
+        showAnnouncement,
+        supportEmail: supportEmail.trim(),
+        supportPhone: supportPhone.trim(),
+        apkEnabled,
+        apkUrl: cleanUrl,
+        apkVersion: (apkVersion.trim() || 'v1.0.0').slice(0, 40),
+        apkFileName: (apkFileName.trim() || 'SAB-MILE-GA.apk').slice(0, 120),
+        apkFileSize: apkFileSize.trim().slice(0, 40),
+        apkReleaseNotes: apkReleaseNotes.trim().slice(0, 500),
+        apkUpdatedAt: new Date().toISOString(),
+      });
+      await logActivity(
+        firebaseUser.uid,
+        adminName,
+        'apk_settings_updated',
+        'settings',
+        'site',
+        `Updated Android APK settings (${apkEnabled ? 'Enabled' : 'Disabled'})`
+      );
+      notify('Android APK settings saved.', 'success');
+    } catch {
+      notify('Could not save APK settings.', 'error');
+    }
+  };
+
+  const handleRemoveApk = async () => {
+    const existingUrl = apkUrl;
+    try {
+      await adminSaveWebsiteSettings({
+        siteName: 'SAB MILE GA',
+        announcementText: announcementText.trim(),
+        announcementTextUr: announcementTextUr.trim(),
+        showAnnouncement,
+        supportEmail: supportEmail.trim(),
+        supportPhone: supportPhone.trim(),
+        apkEnabled: false,
+        apkUrl: '',
+        apkVersion: 'v1.0.0',
+        apkFileName: 'SAB-MILE-GA.apk',
+        apkFileSize: '',
+        apkReleaseNotes: '',
+        apkUpdatedAt: '',
+      });
+      if (existingUrl.startsWith('/api/apk/download/')) {
+        await deleteAdminApkFile(existingUrl).catch(() => undefined);
+      }
+      setApkEnabled(false);
+      setApkUrl('');
+      setApkFileSize('');
+      setApkReleaseNotes('');
+      await logActivity(firebaseUser.uid, adminName, 'apk_removed', 'settings', 'site', 'Removed Android APK download');
+      notify('Android APK removed from website.', 'info');
+    } catch {
+      notify('Could not remove APK.', 'error');
+    }
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      {/* Admin Top Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-slate-200 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Admin Control Center</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Signed in as {adminName} · Role-based Firestore authorization active
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+        >
+          Sign Out
+        </button>
+      </div>
+
+      {/* Navigation Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-xl mb-8">
+        {(
+          [
+            { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+            { key: 'ads', label: `Ads (${stats.pendingAds} Pending)`, icon: Activity },
+            { key: 'users', label: `Users (${stats.totalUsers})`, icon: Users },
+            { key: 'categories', label: 'Categories', icon: FolderKanban },
+            { key: 'reports', label: `Reports (${stats.reportedAds})`, icon: AlertTriangle },
+            { key: 'banners', label: 'Banners & Site', icon: Megaphone },
+            { key: 'apk', label: 'Android APK', icon: Smartphone },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setTab(item.key)}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                tab === item.key ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB: OVERVIEW */}
+      {tab === 'overview' && (
+        <div className="space-y-8">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+            {[
+              { label: 'Total Users', val: stats.totalUsers, tone: 'text-slate-900' },
+              { label: 'Total Ads', val: stats.totalAds, tone: 'text-slate-900' },
+              { label: 'Pending Ads', val: stats.pendingAds, tone: 'text-amber-700' },
+              { label: 'Approved Ads', val: stats.approvedAds, tone: 'text-emerald-700' },
+              { label: 'Rejected Ads', val: stats.rejectedAds, tone: 'text-rose-700' },
+              { label: 'Open Reports', val: stats.reportedAds, tone: 'text-rose-700' },
+              { label: 'Categories', val: stats.totalCategories, tone: 'text-slate-900' },
+            ].map((kpi) => (
+              <div key={kpi.label} className="bg-white border border-slate-200 rounded-xl p-4">
+                <p className="text-[11px] font-medium text-slate-500">{kpi.label}</p>
+                <p className={`text-2xl font-bold tabular-nums mt-1 ${kpi.tone}`}>{kpi.val}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900">Recent User &amp; Moderation Activity</h2>
+              <span className="text-xs text-slate-400 tabular-nums">{activityLogs.length} events</span>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {activityLogs.length === 0 ? (
+                <p className="p-6 text-xs text-slate-500 text-center">No recent activity logged yet.</p>
+              ) : (
+                activityLogs.slice(0, 15).map((log) => (
+                  <div key={log.id} className="px-5 py-3 flex items-center justify-between gap-4 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-slate-900">{log.actorName}</span>{' '}
+                      <span className="text-slate-600">{log.summary}</span>
+                    </div>
+                    <span className="text-slate-400 shrink-0 tabular-nums">{formatTimeAgo(log.createdAt)}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: ADVERTISEMENTS */}
+      {tab === 'ads' && (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[240px] max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={adSearch}
+                onChange={(e) => setAdSearch(e.target.value)}
+                placeholder="Search ads by title, ID, owner, or city..."
+                className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+              />
+            </div>
+
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+              {(['all', 'pending', 'approved', 'rejected', 'sold'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setAdStatusFilter(st)}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md capitalize ${
+                    adStatusFilter === st ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th className="py-3 px-4 font-semibold">Advertisement</th>
+                  <th className="py-3 px-4 font-semibold">Seller</th>
+                  <th className="py-3 px-4 font-semibold">Price</th>
+                  <th className="py-3 px-4 font-semibold">Status</th>
+                  <th className="py-3 px-4 font-semibold text-right">Moderation Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredAds.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-slate-500">
+                      No advertisements match your filter.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredAds.map((ad) => (
+                    <tr key={ad.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-3">
+                          <img src={ad.images?.[0]} alt="" className="w-12 h-10 rounded object-cover border border-slate-200 shrink-0" />
+                          <div className="min-w-0 max-w-xs">
+                            <p className="font-semibold text-slate-900 truncate">{ad.title}</p>
+                            <p className="text-[11px] text-slate-500 truncate">
+                              {ad.categoryName} · {ad.city}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-slate-700">{ad.ownerName}</td>
+                      <td className="py-3 px-4 font-semibold tabular-nums text-slate-900">{formatPKR(ad.price)}</td>
+                      <td className="py-3 px-4">
+                        <span className="font-semibold uppercase">{ad.status}</span>
+                        {ad.featured && <span className="ml-1.5 text-amber-700 font-semibold">· Featured</span>}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {ad.status !== 'approved' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await adminModerateAd(firebaseUser.uid, adminName, ad.id, 'approved');
+                                notify('Advertisement approved and published.', 'success');
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-700 text-white font-semibold hover:bg-emerald-800"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Approve</span>
+                            </button>
+                          )}
+
+                          {ad.status !== 'rejected' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRejectModalAd(ad);
+                                setRejectReason(ad.rejectionReason || '');
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              <span>Reject</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await adminToggleFeatured(ad.id, !ad.featured);
+                              notify(ad.featured ? 'Removed from Featured.' : 'Promoted to Featured!', 'success');
+                            }}
+                            title="Toggle Featured"
+                            className={`p-1.5 rounded-md border ${
+                              ad.featured ? 'border-amber-400 bg-amber-50 text-amber-700' : 'border-slate-200 text-slate-500'
+                            }`}
+                          >
+                            <Star className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditAdModal(ad);
+                              setEditTitle(ad.title);
+                              setEditPrice(String(ad.price));
+                              setEditStatus(ad.status);
+                            }}
+                            title="Edit Ad"
+                            className="p-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await deleteAdvertisement(ad.id);
+                              notify('Advertisement permanently deleted.', 'info');
+                            }}
+                            title="Delete Permanently"
+                            className="p-1.5 rounded-md border border-rose-200 text-rose-700 hover:bg-rose-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: USERS */}
+      {tab === 'users' && (
+        <div className="space-y-6">
+          <div className="relative max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              placeholder="Search users by name, UID, or city..."
+              className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+            />
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th className="py-3 px-4 font-semibold">User</th>
+                  <th className="py-3 px-4 font-semibold">Location</th>
+                  <th className="py-3 px-4 font-semibold">Ads</th>
+                  <th className="py-3 px-4 font-semibold">Status</th>
+                  <th className="py-3 px-4 font-semibold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredUsers.map((u) => {
+                  const userAdsCount = allAds.filter((a) => a.ownerId === u.uid).length;
+                  const isAdm = adminsList.some((adm) => adm.uid === u.uid);
+                  return (
+                    <tr key={u.uid} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-4">
+                        <p className="font-semibold text-slate-900">{u.displayName}</p>
+                        <p className="text-[11px] text-slate-400 font-mono">{u.uid}</p>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600">{u.city || '—'}</td>
+                      <td className="py-3 px-4 tabular-nums font-medium">{userAdsCount}</td>
+                      <td className="py-3 px-4">
+                        <span className={u.status === 'suspended' ? 'text-rose-700 font-bold' : 'text-emerald-700 font-semibold'}>
+                          {u.status.toUpperCase()}
+                        </span>
+                        {isAdm && <span className="ml-2 text-slate-800 font-semibold">· Admin</span>}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setInspectUser(u)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-100"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>View Ads</span>
+                          </button>
+
+                          {u.status === 'active' ? (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await adminSetUserStatus(firebaseUser.uid, adminName, u.uid, 'suspended');
+                                notify(`Suspended ${u.displayName}.`, 'info');
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50"
+                            >
+                              <Ban className="w-3.5 h-3.5" />
+                              <span>Suspend</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await adminSetUserStatus(firebaseUser.uid, adminName, u.uid, 'active');
+                                notify(`Activated ${u.displayName}.`, 'success');
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-700 text-white font-semibold hover:bg-emerald-800"
+                            >
+                              <UserCheck className="w-3.5 h-3.5" />
+                              <span>Activate</span>
+                            </button>
+                          )}
+
+                          {u.uid !== firebaseUser.uid && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (isAdm) {
+                                  await revokeAdminRole(u.uid);
+                                  notify('Admin role revoked.', 'info');
+                                } else {
+                                  await grantAdminRole(u.uid, `${u.uid}@sabmilega.pk`, 'moderator');
+                                  notify('Moderator admin role granted.', 'success');
+                                }
+                                listAdmins().then(setAdminsList);
+                              }}
+                              className="px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100"
+                            >
+                              {isAdm ? 'Revoke Admin' : 'Make Admin'}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: CATEGORIES */}
+      {tab === 'categories' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <form onSubmit={handleSaveCategory} className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-5 space-y-4 h-fit">
+            <h2 className="text-sm font-bold text-slate-900">{editingCatId ? 'Edit Category' : 'Add Category'}</h2>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Category Name (English)</label>
+              <input
+                type="text"
+                required
+                value={catName}
+                onChange={(e) => setCatName(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Category Name (Urdu)</label>
+              <input
+                type="text"
+                required
+                value={catNameUr}
+                onChange={(e) => setCatNameUr(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Icon</label>
+                <select value={catIcon} onChange={(e) => setCatIcon(e.target.value)} className="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg">
+                  {['Smartphone', 'Tv', 'Car', 'Bike', 'Home', 'Sofa', 'Briefcase', 'Wrench', 'Package'].map((ic) => (
+                    <option key={ic} value={ic}>
+                      {ic}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Sort Order</label>
+                <input
+                  type="number"
+                  value={catOrder}
+                  onChange={(e) => setCatOrder(e.target.value)}
+                  className="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Subcategories (comma-separated)</label>
+              <textarea
+                rows={2}
+                value={catSubs}
+                onChange={(e) => setCatSubs(e.target.value)}
+                placeholder="Smartphones, Tablets, Accessories"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <button type="submit" className="w-full py-2.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold">
+              {editingCatId ? 'Update Category' : 'Save Category'}
+            </button>
+          </form>
+
+          <div className="lg:col-span-8 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-slate-900">Firestore Categories ({adminCats.length})</h2>
+              <button
+                type="button"
+                onClick={handleSyncDefaultCategories}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-700 text-emerald-800 text-xs font-semibold hover:bg-emerald-50"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Sync 15 Default Categories</span>
+              </button>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+              {(adminCats.length > 0 ? adminCats : DEFAULT_CATEGORIES).map((c) => (
+                <div key={c.id} className="p-4 flex items-center justify-between gap-4 text-xs">
+                  <div>
+                    <p className="font-bold text-slate-900">
+                      {c.name} · <span className="font-urdu text-slate-600">{c.nameUr}</span>
+                    </p>
+                    <p className="text-slate-500 mt-0.5">{c.subcategories.join(', ')}</p>
+                  </div>
+                  {adminCats.length > 0 && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCatId(c.id);
+                          setCatName(c.name);
+                          setCatNameUr(c.nameUr);
+                          setCatIcon(c.iconName);
+                          setCatSubs(c.subcategories.join(', '));
+                          setCatOrder(String(c.order));
+                        }}
+                        className="px-2.5 py-1 rounded border border-slate-200 text-slate-700"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await adminDeleteCategory(c.id);
+                          notify('Category removed.', 'info');
+                        }}
+                        className="px-2.5 py-1 rounded border border-rose-200 text-rose-700"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: REPORTS */}
+      {tab === 'reports' && (
+        <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+          {reports.length === 0 ? (
+            <p className="p-8 text-center text-sm text-slate-500">No user reports submitted.</p>
+          ) : (
+            reports.map((rep) => (
+              <div key={rep.id} className="p-5 flex flex-wrap items-center justify-between gap-4 text-xs">
+                <div className="space-y-1 max-w-xl">
+                  <p className="font-bold text-slate-900">
+                    {rep.adTitle} · <span className="text-rose-700">{rep.reason}</span>
+                  </p>
+                  <p className="text-slate-600">{rep.details || 'No extra details provided.'}</p>
+                  <p className="text-slate-400">
+                    Reported by {rep.reporterName} · Status: <span className="font-semibold uppercase">{rep.status}</span>
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await adminModerateAd(firebaseUser.uid, adminName, rep.adId, 'rejected', `Removed following report: ${rep.reason}`);
+                      await adminUpdateReport(rep.id, 'reviewed', 'Ad rejected');
+                      notify('Ad rejected and report marked reviewed.', 'success');
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-rose-700 text-white font-semibold"
+                  >
+                    Reject Ad
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await adminUpdateReport(rep.id, 'dismissed', 'No violation');
+                      notify('Report dismissed.', 'info');
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 font-semibold"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* TAB: BANNERS & SITE SETTINGS */}
+      {tab === 'banners' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <form onSubmit={handleSaveSettings} className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-4 h-fit">
+            <h2 className="text-sm font-bold text-slate-900">Site Announcement &amp; Support Settings</h2>
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={showAnnouncement}
+                onChange={(e) => setShowAnnouncement(e.target.checked)}
+                className="rounded border-slate-300 text-emerald-700"
+              />
+              <span>Show top announcement bar</span>
+            </label>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Announcement (English)</label>
+              <input
+                type="text"
+                value={announcementText}
+                onChange={(e) => setAnnouncementText(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Announcement (Urdu)</label>
+              <input
+                type="text"
+                value={announcementTextUr}
+                onChange={(e) => setAnnouncementTextUr(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Support Email</label>
+                <input
+                  type="email"
+                  value={supportEmail}
+                  onChange={(e) => setSupportEmail(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Support Phone</label>
+                <input
+                  type="text"
+                  value={supportPhone}
+                  onChange={(e) => setSupportPhone(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+            </div>
+            <button type="submit" className="px-5 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold">
+              Save Website Settings
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 space-y-5">
+            <form onSubmit={handleSaveBanner} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
+              <h2 className="text-sm font-bold text-slate-900">Add Homepage Hero Banner</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  required
+                  value={bannerTitle}
+                  onChange={(e) => setBannerTitle(e.target.value)}
+                  placeholder="Headline (English)"
+                  className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+                <input
+                  type="text"
+                  value={bannerTitleUr}
+                  onChange={(e) => setBannerTitleUr(e.target.value)}
+                  placeholder="Headline (Urdu)"
+                  className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+                <input
+                  type="text"
+                  value={bannerSub}
+                  onChange={(e) => setBannerSub(e.target.value)}
+                  placeholder="Subtitle (English)"
+                  className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+                <input
+                  type="text"
+                  value={bannerSubUr}
+                  onChange={(e) => setBannerSubUr(e.target.value)}
+                  placeholder="Subtitle (Urdu)"
+                  className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <button type="submit" className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold">
+                Publish Banner
+              </button>
+            </form>
+
+            <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+              {banners.map((b) => (
+                <div key={b.id} className="p-4 flex items-center justify-between gap-4 text-xs">
+                  <div>
+                    <p className="font-bold text-slate-900">{b.title}</p>
+                    <p className="text-slate-500">{b.subtitle}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await adminDeleteBanner(b.id);
+                      notify('Banner deleted.', 'info');
+                    }}
+                    className="px-2.5 py-1 rounded border border-rose-200 text-rose-700"
+                  >
+                    Delete
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: ANDROID APK UPLOAD & DOWNLOAD SETUP */}
+      {tab === 'apk' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="lg:col-span-5 space-y-5">
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                  <Smartphone className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">Upload Android App (.apk)</h2>
+                  <p className="text-xs text-slate-500">Max 150 MB · Visitors can download directly from homepage &amp; footer</p>
+                </div>
+              </div>
+
+              <label className="block border-2 border-dashed border-slate-300 hover:border-emerald-600 rounded-xl p-6 text-center cursor-pointer transition-colors bg-slate-50/70">
+                <Upload className="w-6 h-6 text-emerald-700 mx-auto mb-2" />
+                <p className="text-xs font-semibold text-slate-900">
+                  {apkUploading ? `Uploading APK... ${apkProgress}%` : 'Click to select your .apk file'}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Only valid Android .apk packages are accepted
+                </p>
+                <input
+                  type="file"
+                  accept=".apk,application/vnd.android.package-archive"
+                  disabled={apkUploading}
+                  onChange={handleApkFileSelect}
+                  className="hidden"
+                />
+              </label>
+
+              {apkUploading && (
+                <div className="space-y-1.5">
+                  <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-700 transition-all duration-150"
+                      style={{ width: `${apkProgress}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-600 text-right tabular-nums">{apkProgress}% uploaded</p>
+                </div>
+              )}
+
+              {apkUrl && isSafeApkLink(apkUrl) && (
+                <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-3">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-emerald-950 truncate">{apkFileName || 'SAB-MILE-GA.apk'}</span>
+                    <span className="font-semibold text-emerald-800 tabular-nums shrink-0">
+                      {apkVersion} {apkFileSize ? `· ${apkFileSize}` : ''}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-emerald-900 break-all font-mono">{apkUrl}</p>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <a
+                      href={
+                        apkUrl.startsWith('/api/apk/download/')
+                          ? `${apkUrl}?name=${encodeURIComponent(apkFileName || 'SAB-MILE-GA.apk')}`
+                          : apkUrl
+                      }
+                      download={apkFileName || 'SAB-MILE-GA.apk'}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Test Download</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={handleRemoveApk}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 text-xs font-semibold"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Remove APK</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveApkSettings} className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 space-y-4 h-fit">
+            <h2 className="text-sm font-bold text-slate-900">APK Release Details &amp; Public Visibility</h2>
+
+            <label className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={apkEnabled}
+                onChange={(e) => setApkEnabled(e.target.checked)}
+                className="rounded border-slate-300 text-emerald-700"
+              />
+              <span>Enable public &ldquo;Download Android App (APK)&rdquo; banner &amp; footer link on website</span>
+            </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">App Version</label>
+                <input
+                  type="text"
+                  value={apkVersion}
+                  onChange={(e) => setApkVersion(e.target.value)}
+                  placeholder="v1.0.0"
+                  maxLength={40}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Download File Name</label>
+                <input
+                  type="text"
+                  value={apkFileName}
+                  onChange={(e) => setApkFileName(e.target.value)}
+                  placeholder="SAB-MILE-GA.apk"
+                  maxLength={120}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                APK Download URL (auto-filled after upload, or paste an https:// link)
+              </label>
+              <input
+                type="text"
+                value={apkUrl}
+                onChange={(e) => setApkUrl(e.target.value)}
+                placeholder="/api/apk/download/... or https://..."
+                maxLength={1000}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">File Size Label (optional)</label>
+                <input
+                  type="text"
+                  value={apkFileSize}
+                  onChange={(e) => setApkFileSize(e.target.value)}
+                  placeholder="e.g. 14.5 MB"
+                  maxLength={40}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div className="flex items-end pb-2 text-xs text-slate-500">
+                {siteSettings.apkUpdatedAt ? (
+                  <span>Last updated: {new Date(siteSettings.apkUpdatedAt).toLocaleDateString()}</span>
+                ) : (
+                  <span>No APK published yet</span>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Release Notes (shown to visitors)</label>
+              <textarea
+                rows={3}
+                value={apkReleaseNotes}
+                onChange={(e) => setApkReleaseNotes(e.target.value)}
+                placeholder="Fast browsing, instant ad posting, and real-time buyer chat on Android."
+                maxLength={500}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="submit"
+                disabled={apkUploading}
+                className="px-5 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold disabled:opacity-60"
+              >
+                Save APK Settings
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Reject Reason Modal */}
+      {rejectModalAd && (
+        <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-md w-full space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Reject Advertisement</h3>
+            <p className="text-xs text-slate-600">{rejectModalAd.title}</p>
+            <textarea
+              rows={3}
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="Explain why this ad was rejected..."
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setRejectModalAd(null)} className="px-3 py-2 text-xs text-slate-600">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await adminModerateAd(firebaseUser.uid, adminName, rejectModalAd.id, 'rejected', rejectReason);
+                  setRejectModalAd(null);
+                  notify('Advertisement rejected.', 'info');
+                }}
+                className="px-4 py-2 rounded-lg bg-rose-700 text-white text-xs font-semibold"
+              >
+                Confirm Reject
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Edit Ad Modal */}
+      {editAdModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-md w-full space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Edit Advertisement (Admin)</h3>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Title</label>
+              <input
+                type="text"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Price (PKR)</label>
+              <input
+                type="number"
+                value={editPrice}
+                onChange={(e) => setEditPrice(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Status</label>
+              <select
+                value={editStatus}
+                onChange={(e) => setEditStatus(e.target.value as AdStatus)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              >
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+                <option value="sold">Sold</option>
+              </select>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditAdModal(null)} className="px-3 py-2 text-xs text-slate-600">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await adminUpdateAdFull(firebaseUser.uid, adminName, editAdModal.id, {
+                    title: editTitle.trim(),
+                    price: Number(editPrice) || 0,
+                    status: editStatus,
+                  });
+                  setEditAdModal(null);
+                  notify('Advertisement updated.', 'success');
+                }}
+                className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Inspect User Profile & Ads Modal */}
+      {inspectUser && (
+        <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-lg w-full space-y-4 max-h-[80vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">{inspectUser.displayName}</h3>
+                <p className="text-xs text-slate-500">
+                  {inspectUser.city || 'Pakistan'} · Status: {inspectUser.status}
+                </p>
+              </div>
+              <button type="button" onClick={() => setInspectUser(null)} className="p-1.5 rounded-lg hover:bg-slate-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {allAds.filter((a) => a.ownerId === inspectUser.uid).length === 0 ? (
+                <p className="py-4 text-xs text-slate-500">No ads submitted by this user.</p>
+              ) : (
+                allAds
+                  .filter((a) => a.ownerId === inspectUser.uid)
+                  .map((a) => (
+                    <div key={a.id} className="py-3 flex items-center justify-between text-xs">
+                      <div>
+                        <p className="font-semibold text-slate-900">{a.title}</p>
+                        <p className="text-slate-500 tabular-nums">
+                          {formatPKR(a.price)} · {a.status}
+                        </p>
+                      </div>
+                    </div>
+                  ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,460 @@
+import { useEffect, useMemo, useState } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Flag,
+  Heart,
+  MapPin,
+  MessageSquare,
+  Phone,
+  ShieldAlert,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import { useApp } from '../contexts/AppContext';
+import { SAMPLE_ADS } from '../data/sampleAds';
+import { formatPKR, formatTimeAgo } from '../i18n/translations';
+import { db } from '../lib/firebase';
+import { getOrCreateChatThread, submitAdReport } from '../services/marketplaceService';
+import type { Advertisement, ReportReason } from '../types/marketplace';
+import { AdCard } from './AdCard';
+
+const REPORT_REASONS: ReportReason[] = [
+  'Fraud / Scam',
+  'Prohibited Item',
+  'Duplicate / Spam',
+  'Wrong Category',
+  'Fake Price / Misleading',
+  'Other',
+];
+
+export function AdDetailView() {
+  const {
+    selectedAdId,
+    selectedAdObj,
+    allVisibleAds,
+    firebaseUser,
+    userProfile,
+    favoriteIds,
+    toggleFavorite,
+    openAuthModal,
+    navigate,
+    notify,
+    t,
+  } = useApp();
+
+  const [ad, setAd] = useState<Advertisement | null>(selectedAdObj);
+  const [loading, setLoading] = useState(false);
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState<ReportReason>('Fraud / Scam');
+  const [reportDetails, setReportDetails] = useState('');
+  const [submittingReport, setSubmittingReport] = useState(false);
+  const [startingChat, setStartingChat] = useState(false);
+
+  useEffect(() => {
+    setActivePhotoIdx(0);
+    if (selectedAdObj) {
+      setAd(selectedAdObj);
+      return;
+    }
+    if (!selectedAdId) return;
+    const fromVisible = allVisibleAds.find((item) => item.id === selectedAdId) || SAMPLE_ADS.find((s) => s.id === selectedAdId);
+    if (fromVisible) {
+      setAd(fromVisible);
+      return;
+    }
+    setLoading(true);
+    getDoc(doc(db, 'ads', selectedAdId))
+      .then((snap) => {
+        if (snap.exists()) {
+          setAd(snap.data() as Advertisement);
+        } else {
+          setAd(null);
+        }
+      })
+      .catch(() => setAd(null))
+      .finally(() => setLoading(false));
+  }, [selectedAdId, selectedAdObj, allVisibleAds]);
+
+  const similarAds = useMemo(() => {
+    if (!ad) return [];
+    return allVisibleAds
+      .filter((item) => item.id !== ad.id && item.categoryId === ad.categoryId)
+      .slice(0, 3);
+  }, [ad, allVisibleAds]);
+
+  if (loading) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
+        <div className="h-80 bg-slate-200 rounded-2xl animate-pulse" />
+      </div>
+    );
+  }
+
+  if (!ad) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-16 text-center">
+        <h1 className="text-xl font-bold text-slate-900 mb-2">Advertisement Not Found</h1>
+        <p className="text-sm text-slate-500 mb-6">This listing may have been sold, removed, or is awaiting approval.</p>
+        <button
+          type="button"
+          onClick={() => navigate('browse')}
+          className="px-5 py-2.5 rounded-lg bg-emerald-700 text-white text-sm font-semibold"
+        >
+          Browse Marketplace
+        </button>
+      </div>
+    );
+  }
+
+  const isFav = favoriteIds.includes(ad.id);
+  const cleanDigits = ad.contactPhone.replace(/[^0-9]/g, '');
+  const waNumber = cleanDigits.startsWith('0') ? `92${cleanDigits.slice(1)}` : cleanDigits;
+  const waHref = `https://wa.me/${waNumber}?text=${encodeURIComponent(
+    `Assalam-o-Alaikum, I saw your listing "${ad.title}" on SAB MILE GA for ${formatPKR(ad.price)}. Is it still available?`
+  )}`;
+
+  const handleStartChat = async () => {
+    if (!firebaseUser || !userProfile) {
+      openAuthModal();
+      notify('Please sign in to chat with the seller.', 'info');
+      return;
+    }
+    if (ad.isSample) {
+      notify('Sample preview listings are read-only demos. Try chatting on a live community ad!', 'info');
+      return;
+    }
+    if (ad.ownerId === firebaseUser.uid) {
+      notify('This is your own advertisement.', 'info');
+      return;
+    }
+    setStartingChat(true);
+    try {
+      const chatId = await getOrCreateChatThread(
+        { uid: firebaseUser.uid, displayName: userProfile.displayName },
+        ad
+      );
+      navigate('messages', { chatId });
+    } catch {
+      notify('Could not open chat thread.', 'error');
+    } finally {
+      setStartingChat(false);
+    }
+  };
+
+  const handleSubmitReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firebaseUser || !userProfile) {
+      openAuthModal();
+      return;
+    }
+    if (ad.isSample) {
+      notify('Preview listings cannot be reported.', 'info');
+      setReportOpen(false);
+      return;
+    }
+    setSubmittingReport(true);
+    try {
+      await submitAdReport(
+        { uid: firebaseUser.uid, displayName: userProfile.displayName },
+        ad,
+        reportReason,
+        reportDetails
+      );
+      notify('Thank you. Your report has been sent to administrators.', 'success');
+      setReportOpen(false);
+      setReportDetails('');
+    } catch {
+      notify('Failed to submit report.', 'error');
+    } finally {
+      setSubmittingReport(false);
+    }
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-12">
+      <button
+        type="button"
+        onClick={() => navigate('browse')}
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        <span>Back to listings</span>
+      </button>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left: HD Gallery & Description */}
+        <div className="lg:col-span-8 space-y-6">
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+            <div className="relative aspect-[16/10] bg-slate-100">
+              <img
+                src={ad.images[activePhotoIdx] || ad.images[0]}
+                alt={`${ad.title} — photo ${activePhotoIdx + 1}`}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain bg-slate-900/5"
+              />
+              {ad.images.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setActivePhotoIdx((i) => (i - 1 + ad.images.length) % ad.images.length)}
+                    aria-label="Previous photo"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 border border-slate-200 flex items-center justify-center text-slate-800 hover:bg-white"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActivePhotoIdx((i) => (i + 1) % ad.images.length)}
+                    aria-label="Next photo"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 border border-slate-200 flex items-center justify-center text-slate-800 hover:bg-white"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {ad.images.length > 1 && (
+              <div className="flex items-center gap-2 p-3 border-t border-slate-100 overflow-x-auto">
+                {ad.images.map((img, idx) => (
+                  <button
+                    key={`${img}_${idx}`}
+                    type="button"
+                    onClick={() => setActivePhotoIdx(idx)}
+                    className={`w-20 h-16 rounded-lg overflow-hidden border-2 shrink-0 ${
+                      idx === activePhotoIdx ? 'border-emerald-700' : 'border-transparent opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    <img src={img} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Optional Video */}
+          {ad.videoUrl && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-4">
+              <h2 className="text-sm font-semibold text-slate-900 mb-3">Product Video</h2>
+              <video controls src={ad.videoUrl} className="w-full max-h-96 rounded-xl bg-black" />
+            </div>
+          )}
+
+          {/* Details & Description */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <span className="font-semibold text-emerald-800">{ad.categoryName}</span>
+              <span aria-hidden="true">·</span>
+              <span>{ad.subcategory}</span>
+              <span aria-hidden="true">·</span>
+              <span>{ad.condition}</span>
+              <span aria-hidden="true">·</span>
+              <span>Posted {formatTimeAgo(ad.createdAt, ad.sampleDateLabel)}</span>
+              {ad.isSample && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-medium text-amber-700">{t('previewNotice')}</span>
+                </>
+              )}
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">{ad.title}</h1>
+
+            <div className="pt-4 border-t border-slate-100">
+              <h2 className="text-sm font-bold text-slate-900 mb-2">{t('description')}</h2>
+              <p className="text-sm sm:text-base text-slate-700 whitespace-pre-line leading-relaxed">{ad.description}</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Contiguous Purchase / Seller Action Module */}
+        <aside className="lg:col-span-4 space-y-5 lg:sticky lg:top-24">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">{formatPKR(ad.price)}</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  {ad.negotiable ? t('negotiable') : t('fixedPrice')} · {ad.condition}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleFavorite(ad.id)}
+                aria-label="Save advertisement"
+                className="w-10 h-10 rounded-full border border-slate-200 flex items-center justify-center text-slate-700 hover:text-rose-600"
+              >
+                <Heart className={`w-5 h-5 ${isFav ? 'fill-rose-600 text-rose-600' : ''}`} />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 text-sm text-slate-700 pt-3 border-t border-slate-100">
+              <MapPin className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span>
+                {ad.area}, {ad.city}
+              </span>
+            </div>
+
+            {/* Seller Info (Public Only) */}
+            <div className="pt-3 border-t border-slate-100">
+              <p className="text-xs font-medium text-slate-500 mb-2">{t('sellerProfile')}</p>
+              <div className="flex items-center gap-3">
+                {ad.ownerPhoto ? (
+                  <img
+                    src={ad.ownerPhoto}
+                    alt={ad.ownerName}
+                    referrerPolicy="no-referrer"
+                    className="w-11 h-11 rounded-full object-cover border border-slate-200"
+                  />
+                ) : (
+                  <div className="w-11 h-11 rounded-full bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center">
+                    {ad.ownerName.charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">{ad.ownerName}</p>
+                  <p className="text-xs text-slate-500 flex items-center gap-1">
+                    <UserCheck className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Registered Member</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Primary Seller Contact Actions */}
+            <div className="space-y-2.5 pt-2">
+              <a
+                href={`tel:${ad.contactPhone}`}
+                className="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+              >
+                <Phone className="w-4 h-4" />
+                <span>
+                  {t('callSeller')} ({ad.contactPhone})
+                </span>
+              </a>
+
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>{t('whatsappSeller')}</span>
+              </a>
+
+              <button
+                type="button"
+                disabled={startingChat}
+                onClick={handleStartChat}
+                className="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+              >
+                <MessageSquare className="w-4 h-4 text-emerald-700" />
+                <span>{startingChat ? 'Opening chat...' : t('chatWithSeller')}</span>
+              </button>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+              <span className="text-slate-400">Ad ID: {ad.id.slice(0, 14)}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!firebaseUser) {
+                    openAuthModal();
+                    return;
+                  }
+                  setReportOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 text-slate-600 hover:text-rose-700 font-medium"
+              >
+                <Flag className="w-3.5 h-3.5" />
+                <span>{t('reportAd')}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-slate-100 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 space-y-1.5">
+            <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+              <ShieldAlert className="w-4 h-4 text-amber-700" />
+              <span>{t('safetyTips')}</span>
+            </div>
+            <p>Meet in a safe public place during daylight hours.</p>
+            <p>Inspect the item thoroughly before paying in cash or bank transfer.</p>
+            <p>Never send advance token money without verifying seller identity.</p>
+          </div>
+        </aside>
+      </div>
+
+      {/* Similar Ads */}
+      {similarAds.length > 0 && (
+        <section>
+          <h2 className="text-xl font-bold text-slate-900 mb-5">{t('similarAds')}</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {similarAds.map((item) => (
+              <AdCard key={item.id} ad={item} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Report Modal */}
+      {reportOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">{t('reportAd')}</h3>
+              <button type="button" onClick={() => setReportOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitReport} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Reason</label>
+                <select
+                  value={reportReason}
+                  onChange={(e) => setReportReason(e.target.value as ReportReason)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                >
+                  {REPORT_REASONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Additional Details</label>
+                <textarea
+                  rows={3}
+                  maxLength={1000}
+                  value={reportDetails}
+                  onChange={(e) => setReportDetails(e.target.value)}
+                  placeholder="Describe why this listing is suspicious or violates guidelines..."
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReportOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingReport}
+                  className="px-4 py-2 text-xs font-semibold bg-rose-700 hover:bg-rose-800 text-white rounded-lg disabled:opacity-60"
+                >
+                  {submittingReport ? 'Submitting...' : 'Submit Report'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,336 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import express from 'express';
+import multer from 'multer';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+const app = express();
+const PORT = 3000;
+const rootDir = process.cwd();
+const uploadsDir = path.resolve(rootDir, 'uploads');
+const apkDir = path.resolve(uploadsDir, 'apk');
+const BOOTSTRAP_ADMIN_EMAIL = 'imran007khi@gmail.com';
+
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+if (!fs.existsSync(apkDir)) {
+  fs.mkdirSync(apkDir, { recursive: true });
+}
+
+let firebaseProjectId = '';
+let firebaseDatabaseId = '';
+let firebaseApiKey = '';
+try {
+  const cfgRaw = fs.readFileSync(path.join(rootDir, 'firebase-applet-config.json'), 'utf8');
+  const cfg = JSON.parse(cfgRaw);
+  firebaseApiKey = typeof cfg.apiKey === 'string' ? cfg.apiKey : '';
+  firebaseProjectId = typeof cfg.projectId === 'string' ? cfg.projectId : '';
+  firebaseDatabaseId = typeof cfg.firestoreDatabaseId === 'string' ? cfg.firestoreDatabaseId : '(default)';
+} catch {
+  firebaseApiKey = '';
+}
+
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '1mb' }));
+
+// Allowed media MIME types mapped to safe extensions
+const ALLOWED_MIME_EXT: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'video/quicktime': '.mov',
+};
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 15 * 1024 * 1024,
+    files: 8,
+  },
+  fileFilter: (_req, file, cb) => {
+    if (ALLOWED_MIME_EXT[file.mimetype]) {
+      cb(null, true);
+    } else {
+      cb(new Error('Unsupported file format. Only JPEG, PNG, WebP, GIF, MP4, and WebM are allowed.'));
+    }
+  },
+});
+
+// Disk-backed multer for Android APK uploads (up to 150 MB)
+const apkUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, apkDir),
+    filename: (_req, _file, cb) => {
+      const safeName = `sab_mile_ga_${Date.now()}_${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}.apk`;
+      cb(null, safeName);
+    },
+  }),
+  limits: {
+    fileSize: 150 * 1024 * 1024, // 150 MB max APK size
+    files: 1,
+  },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const allowedApkMimes = new Set([
+      'application/vnd.android.package-archive',
+      'application/octet-stream',
+      'application/zip',
+      'application/x-zip-compressed',
+    ]);
+    if (ext === '.apk' && allowedApkMimes.has(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only valid Android .apk files are allowed.'));
+    }
+  },
+});
+
+interface VerifiedUser {
+  uid: string;
+  email?: string;
+  emailVerified?: boolean;
+  idToken: string;
+}
+
+async function verifyFirebaseBearerToken(authHeader: string | undefined): Promise<VerifiedUser | null> {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken || idToken.length > 4096 || !firebaseApiKey) return null;
+
+  try {
+    const resp = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseApiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      users?: Array<{ localId?: string; email?: string; emailVerified?: boolean; disabled?: boolean }>;
+    };
+    const user = data.users?.[0];
+    if (!user || !user.localId || user.disabled) return null;
+    return {
+      uid: user.localId,
+      email: user.email,
+      emailVerified: user.emailVerified,
+      idToken,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function verifyAdminUser(authHeader: string | undefined): Promise<VerifiedUser | null> {
+  const verified = await verifyFirebaseBearerToken(authHeader);
+  if (!verified) return null;
+  if (verified.email === BOOTSTRAP_ADMIN_EMAIL && verified.emailVerified) {
+    return verified;
+  }
+  if (!firebaseProjectId || !firebaseDatabaseId) return null;
+  try {
+    const adminDocUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      firebaseProjectId
+    )}/databases/${encodeURIComponent(firebaseDatabaseId)}/documents/admins/${encodeURIComponent(verified.uid)}`;
+    const resp = await fetch(adminDocUrl, {
+      headers: { Authorization: `Bearer ${verified.idToken}` },
+    });
+    if (resp.ok) return verified;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function isZipMagicBytes(filePath: string): boolean {
+  try {
+    const fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(4);
+    const bytesRead = fs.readSync(fd, buf, 0, 4, 0);
+    fs.closeSync(fd);
+    return bytesRead === 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
+  } catch {
+    return false;
+  }
+}
+
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, service: 'sab-mile-ga' });
+});
+
+// Authenticated media upload endpoint (used alongside Firebase Storage)
+app.post('/api/upload', upload.single('file'), async (req, res) => {
+  const verified = await verifyFirebaseBearerToken(req.headers.authorization);
+  if (!verified) {
+    res.status(401).json({ error: 'Authentication required to upload media.' });
+    return;
+  }
+
+  const file = req.file;
+  if (!file) {
+    res.status(400).json({ error: 'No media file received.' });
+    return;
+  }
+
+  const ext = ALLOWED_MIME_EXT[file.mimetype];
+  if (!ext) {
+    res.status(400).json({ error: 'Invalid file type.' });
+    return;
+  }
+
+  const isVideo = file.mimetype.startsWith('video/');
+  if (!isVideo && file.size > 6 * 1024 * 1024) {
+    res.status(400).json({ error: 'Image size must be 6MB or less.' });
+    return;
+  }
+
+  const safeName = `${Date.now()}_${crypto.randomUUID().replace(/-/g, '')}${ext}`;
+  const targetPath = path.resolve(uploadsDir, safeName);
+  if (!targetPath.startsWith(uploadsDir + path.sep)) {
+    res.status(400).json({ error: 'Invalid upload path.' });
+    return;
+  }
+
+  fs.writeFileSync(targetPath, file.buffer);
+  res.json({ url: `/uploads/${safeName}`, mimeType: file.mimetype, size: file.size });
+});
+
+// Admin-only APK upload endpoint
+app.post('/api/admin/upload-apk', async (req, res) => {
+  const admin = await verifyAdminUser(req.headers.authorization);
+  if (!admin) {
+    res.status(403).json({ error: 'Administrator privileges required to upload an APK.' });
+    return;
+  }
+
+  apkUpload.single('apk')(req, res, (err) => {
+    if (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'APK upload failed.' });
+      return;
+    }
+
+    const file = req.file;
+    if (!file) {
+      res.status(400).json({ error: 'No APK file received.' });
+      return;
+    }
+
+    const resolved = path.resolve(file.path);
+    if (!resolved.startsWith(apkDir + path.sep) || !isZipMagicBytes(resolved)) {
+      if (fs.existsSync(resolved)) fs.unlinkSync(resolved);
+      res.status(400).json({ error: 'Uploaded file is not a valid Android APK package.' });
+      return;
+    }
+
+    const mb = (file.size / (1024 * 1024)).toFixed(1);
+    res.json({
+      url: `/api/apk/download/${file.filename}`,
+      storedFileName: file.filename,
+      originalName: path.basename(file.originalname || 'SAB-MILE-GA.apk').replace(/[^a-zA-Z0-9._-]/g, '_'),
+      sizeBytes: file.size,
+      sizeLabel: `${mb} MB`,
+    });
+  });
+});
+
+// Admin-only APK delete endpoint
+app.delete('/api/admin/apk/:filename', async (req, res) => {
+  const admin = await verifyAdminUser(req.headers.authorization);
+  if (!admin) {
+    res.status(403).json({ error: 'Administrator privileges required.' });
+    return;
+  }
+  const rawName = req.params.filename || '';
+  if (!/^[a-zA-Z0-9_.-]+\.apk$/.test(rawName)) {
+    res.status(400).json({ error: 'Invalid APK filename.' });
+    return;
+  }
+  const resolved = path.resolve(apkDir, rawName);
+  if (!resolved.startsWith(apkDir + path.sep)) {
+    res.status(400).json({ error: 'Invalid path.' });
+    return;
+  }
+  if (fs.existsSync(resolved)) {
+    fs.unlinkSync(resolved);
+  }
+  res.json({ ok: true });
+});
+
+// Public APK download endpoint with proper Android MIME type and attachment header
+app.get('/api/apk/download/:filename', (req, res) => {
+  const rawName = req.params.filename || '';
+  if (!/^[a-zA-Z0-9_.-]+\.apk$/.test(rawName)) {
+    res.status(400).send('Invalid APK filename');
+    return;
+  }
+  const resolved = path.resolve(apkDir, rawName);
+  if (!resolved.startsWith(apkDir + path.sep) || !fs.existsSync(resolved)) {
+    res.status(404).send('APK file not found');
+    return;
+  }
+
+  const downloadNameRaw = typeof req.query.name === 'string' ? req.query.name : 'SAB-MILE-GA.apk';
+  const safeDownloadName = downloadNameRaw.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.apk$/i, '') + '.apk';
+
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.sendFile(resolved);
+});
+
+// Serve uploaded media safely with confinement check
+app.get('/uploads/:filename', (req, res) => {
+  const rawName = req.params.filename || '';
+  if (!/^[a-zA-Z0-9_.-]+$/.test(rawName)) {
+    res.status(400).send('Invalid filename');
+    return;
+  }
+  const resolved = path.resolve(uploadsDir, rawName);
+  if (!resolved.startsWith(uploadsDir + path.sep) || !fs.existsSync(resolved)) {
+    res.status(404).send('Not found');
+    return;
+  }
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.sendFile(resolved);
+});
+
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const message = err instanceof Error ? err.message : 'Upload failed';
+  res.status(400).json({ error: message });
+});
+
+async function startServer() {
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(rootDir, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`SAB MILE GA server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();

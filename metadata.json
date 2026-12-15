@@ -1,0 +1,6 @@
+{
+  "name": "SAB MILE GA — Pakistan's Classifieds Marketplace",
+  "description": "Buy and sell mobiles, cars, property, electronics, furniture, and services across Pakistan in PKR with English and Urdu support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

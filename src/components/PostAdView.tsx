@@ -1,0 +1,456 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ImagePlus, Loader2, Trash2, Video } from 'lucide-react';
+import { useApp } from '../contexts/AppContext';
+import { PAKISTAN_CITIES } from '../data/categoriesAndCities';
+import { uploadMarketplaceMedia } from '../lib/mediaUpload';
+import { createAdvertisement, updateAdvertisementByOwner } from '../services/marketplaceService';
+import { FIELD_LIMITS } from '../types/marketplace';
+
+export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
+  const {
+    firebaseUser,
+    userProfile,
+    userPrivate,
+    categories,
+    editingAd,
+    openAuthModal,
+    navigate,
+    notify,
+    t,
+  } = useApp();
+
+  const [title, setTitle] = useState('');
+  const [categoryId, setCategoryId] = useState(categories[0]?.id || 'mobiles-tablets');
+  const [subcategory, setSubcategory] = useState(categories[0]?.subcategories[0] || 'Smartphones');
+  const [description, setDescription] = useState('');
+  const [price, setPrice] = useState('');
+  const [negotiable, setNegotiable] = useState(true);
+  const [condition, setCondition] = useState<'New' | 'Used'>('Used');
+  const [city, setCity] = useState(PAKISTAN_CITIES[0].name);
+  const [area, setArea] = useState(PAKISTAN_CITIES[0].areas[0]);
+  const [contactPhone, setContactPhone] = useState(userPrivate?.phone || '+92');
+  const [images, setImages] = useState<string[]>([]);
+  const [videoUrl, setVideoUrl] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isEditing && editingAd) {
+      setTitle(editingAd.title);
+      setCategoryId(editingAd.categoryId);
+      setSubcategory(editingAd.subcategory);
+      setDescription(editingAd.description);
+      setPrice(String(editingAd.price));
+      setNegotiable(editingAd.negotiable);
+      setCondition(editingAd.condition);
+      setCity(editingAd.city);
+      setArea(editingAd.area);
+      setContactPhone(editingAd.contactPhone);
+      setImages(editingAd.images || []);
+      setVideoUrl(editingAd.videoUrl || '');
+    }
+  }, [isEditing, editingAd]);
+
+  const currentCategory = useMemo(
+    () => categories.find((c) => c.id === categoryId) || categories[0],
+    [categories, categoryId]
+  );
+
+  const currentCity = useMemo(
+    () => PAKISTAN_CITIES.find((c) => c.name === city) || PAKISTAN_CITIES[0],
+    [city]
+  );
+
+  if (!firebaseUser || !userProfile) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center">
+        <div className="bg-white border border-slate-200 rounded-2xl p-8 space-y-4">
+          <h1 className="text-2xl font-bold text-slate-900">{t('postAdTitle')}</h1>
+          <p className="text-sm text-slate-600">Sign in to post your free advertisement and manage responses from buyers.</p>
+          <button
+            type="button"
+            onClick={openAuthModal}
+            className="px-6 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold"
+          >
+            Sign In / Register
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (userProfile.status === 'suspended') {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center">
+        <div className="bg-white border border-rose-200 rounded-2xl p-8 space-y-3">
+          <h1 className="text-xl font-bold text-rose-900">Account Suspended</h1>
+          <p className="text-sm text-slate-600">
+            Your account is currently suspended by an administrator and cannot submit new advertisements.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const handlePhotoFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const remaining = FIELD_LIMITS.AD_IMAGES_MAX - images.length;
+    if (remaining <= 0) {
+      notify(`Maximum ${FIELD_LIMITS.AD_IMAGES_MAX} photos allowed per advertisement.`, 'info');
+      return;
+    }
+
+    setUploadingPhoto(true);
+    try {
+      const files = Array.from(fileList).slice(0, remaining);
+      const uploadedUrls: string[] = [];
+      for (const file of files) {
+        const url = await uploadMarketplaceMedia(file, 'ads');
+        uploadedUrls.push(url);
+      }
+      setImages((prev) => [...prev, ...uploadedUrls]);
+      notify(`${uploadedUrls.length} photo(s) uploaded to cloud storage.`, 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Photo upload failed.', 'error');
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleVideoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingVideo(true);
+    try {
+      const url = await uploadMarketplaceMedia(file, 'ads');
+      setVideoUrl(url);
+      notify('Video uploaded successfully.', 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Video upload failed.', 'error');
+    } finally {
+      setUploadingVideo(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (images.length === 0) {
+      notify('Please upload at least 1 product photo.', 'error');
+      return;
+    }
+    if (title.trim().length < FIELD_LIMITS.AD_TITLE_MIN) {
+      notify('Title must be at least 3 characters.', 'error');
+      return;
+    }
+    if (description.trim().length < FIELD_LIMITS.AD_DESC_MIN) {
+      notify('Description must be at least 10 characters.', 'error');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        title: title.trim(),
+        description: description.trim(),
+        categoryId,
+        categoryName: currentCategory?.name || 'Other Products',
+        subcategory: subcategory || 'General',
+        price: Number(price) || 0,
+        negotiable,
+        condition,
+        city,
+        area,
+        contactPhone: contactPhone.trim(),
+        images,
+        videoUrl: videoUrl.trim() || undefined,
+      };
+
+      if (isEditing && editingAd) {
+        await updateAdvertisementByOwner(editingAd.id, payload);
+        notify('Advertisement updated and sent for Admin approval.', 'success');
+      } else {
+        await createAdvertisement(
+          { uid: firebaseUser.uid, displayName: userProfile.displayName, photoURL: userProfile.photoURL },
+          payload
+        );
+        notify('Advertisement submitted! Status is Pending until approved by an Admin.', 'success');
+      }
+      navigate('dashboard');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not save advertisement.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
+      <div className="mb-6">
+        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
+          {isEditing ? t('editAdTitle') : t('postAdTitle')}
+        </h1>
+        <p className="text-sm text-slate-600 mt-1">{t('approvalNote')}</p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
+        {/* Title */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t('adTitleLabel')} *</label>
+          <input
+            type="text"
+            required
+            minLength={FIELD_LIMITS.AD_TITLE_MIN}
+            maxLength={FIELD_LIMITS.AD_TITLE_MAX}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g., iPhone 15 Pro Max 256GB PTA Approved"
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+          />
+        </div>
+
+        {/* Category & Subcategory */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t('categoryLabel')} *</label>
+            <select
+              value={categoryId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setCategoryId(nextId);
+                const found = categories.find((c) => c.id === nextId);
+                setSubcategory(found?.subcategories[0] || 'General');
+              }}
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            >
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t('subcategoryLabel')} *</label>
+            <select
+              value={subcategory}
+              onChange={(e) => setSubcategory(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            >
+              {(currentCategory?.subcategories || ['General']).map((sub) => (
+                <option key={sub} value={sub}>
+                  {sub}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Condition & Negotiable */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t('condition')} *</label>
+            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+              {(['New', 'Used'] as const).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCondition(c)}
+                  className={`py-2 text-xs font-semibold rounded-md transition-colors ${
+                    condition === c ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2.5 p-2.5 border border-slate-200 rounded-lg cursor-pointer text-sm text-slate-800">
+            <input
+              type="checkbox"
+              checked={negotiable}
+              onChange={(e) => setNegotiable(e.target.checked)}
+              className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+            />
+            <span>{t('negotiable')}</span>
+          </label>
+        </div>
+
+        {/* Price & Phone */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t('pricePkrLabel')} *</label>
+            <input
+              type="number"
+              required
+              min={0}
+              max={FIELD_LIMITS.AD_PRICE_MAX}
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              placeholder="e.g., 250000"
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t('phoneLabel')} *</label>
+            <input
+              type="tel"
+              required
+              minLength={FIELD_LIMITS.PHONE_MIN}
+              maxLength={FIELD_LIMITS.PHONE_MAX}
+              value={contactPhone}
+              onChange={(e) => setContactPhone(e.target.value)}
+              placeholder="+923001234567"
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            />
+          </div>
+        </div>
+
+        {/* City & Area */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t('cityLabel')} *</label>
+            <select
+              value={city}
+              onChange={(e) => {
+                const nextCity = e.target.value;
+                setCity(nextCity);
+                const found = PAKISTAN_CITIES.find((c) => c.name === nextCity);
+                setArea(found?.areas[0] || 'Main City');
+              }}
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            >
+              {PAKISTAN_CITIES.map((c) => (
+                <option key={c.name} value={c.name}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t('areaLabel')} *</label>
+            <select
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            >
+              {currentCity.areas.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Description */}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t('description')} *</label>
+          <textarea
+            required
+            rows={5}
+            minLength={FIELD_LIMITS.AD_DESC_MIN}
+            maxLength={FIELD_LIMITS.AD_DESC_MAX}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Include condition details, warranty, model year, accessories, and inspection location..."
+            className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+          />
+        </div>
+
+        {/* HD Photos Upload */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold text-slate-700">{t('photosLabel')} *</label>
+            <span className="text-xs text-slate-500 tabular-nums">
+              {images.length} / {FIELD_LIMITS.AD_IMAGES_MAX}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {images.map((url, idx) => (
+              <div key={`${url}_${idx}`} className="relative aspect-[4/3] rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                <img src={url} alt={`Preview ${idx + 1}`} className="w-full h-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
+                  aria-label="Remove photo"
+                  className="absolute top-1.5 right-1.5 p-1.5 rounded-full bg-slate-900/80 text-white hover:bg-rose-700"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+
+            {images.length < FIELD_LIMITS.AD_IMAGES_MAX && (
+              <label className="aspect-[4/3] rounded-xl border-2 border-dashed border-slate-300 hover:border-emerald-600 bg-slate-50 flex flex-col items-center justify-center gap-1.5 cursor-pointer text-slate-600 hover:text-emerald-800 transition-colors">
+                {uploadingPhoto ? <Loader2 className="w-5 h-5 animate-spin" /> : <ImagePlus className="w-5 h-5" />}
+                <span className="text-xs font-medium">{uploadingPhoto ? 'Uploading...' : 'Add Photos'}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  multiple
+                  disabled={uploadingPhoto}
+                  onChange={handlePhotoFiles}
+                  className="sr-only"
+                />
+              </label>
+            )}
+          </div>
+        </div>
+
+        {/* Optional Video Upload */}
+        <div className="space-y-2">
+          <label className="block text-xs font-semibold text-slate-700">{t('videoLabel')}</label>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
+              {uploadingVideo ? <Loader2 className="w-4 h-4 animate-spin" /> : <Video className="w-4 h-4" />}
+              <span>{uploadingVideo ? 'Uploading video...' : 'Upload Video (max 15 MB)'}</span>
+              <input
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime"
+                disabled={uploadingVideo}
+                onChange={handleVideoFile}
+                className="sr-only"
+              />
+            </label>
+            {videoUrl && (
+              <button
+                type="button"
+                onClick={() => setVideoUrl('')}
+                className="text-xs text-rose-700 hover:underline font-medium"
+              >
+                Remove attached video
+              </button>
+            )}
+          </div>
+          {videoUrl && <video controls src={videoUrl} className="w-full max-h-56 rounded-xl bg-black mt-2" />}
+        </div>
+
+        <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('dashboard')}
+            className="px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={submitting || uploadingPhoto || uploadingVideo}
+            className="px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold transition-colors disabled:opacity-60"
+          >
+            {submitting ? 'Submitting...' : isEditing ? t('saveChangesBtn') : t('submitAdBtn')}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

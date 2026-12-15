@@ -1,0 +1,428 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import { DEFAULT_CATEGORIES } from '../data/categoriesAndCities';
+import { DEFAULT_BANNERS, SAMPLE_ADS } from '../data/sampleAds';
+import { TRANSLATIONS } from '../i18n/translations';
+import { auth, testConnection } from '../lib/firebase';
+import {
+  checkIsAdmin,
+  getUserPrivateInfo,
+  subscribeApprovedAds,
+  subscribeBanners,
+  subscribeCategories,
+  subscribeFavorites,
+  subscribeWebsiteSettings,
+  syncUserProfileOnLogin,
+  toggleFavoriteAd,
+} from '../services/marketplaceService';
+import type {
+  Advertisement,
+  Banner,
+  Category,
+  Language,
+  PageView,
+  SortOption,
+  UserPrivate,
+  UserPublic,
+  WebsiteSettings,
+} from '../types/marketplace';
+
+export interface SearchFilters {
+  keyword: string;
+  categoryId: string;
+  subcategory: string;
+  city: string;
+  area: string;
+  minPrice: string;
+  maxPrice: string;
+  condition: 'All' | 'New' | 'Used';
+  sort: SortOption;
+  featuredOnly: boolean;
+  includeSamples: boolean;
+}
+
+export interface ToastItem {
+  id: string;
+  message: string;
+  tone: 'success' | 'error' | 'info';
+}
+
+const DEFAULT_FILTERS: SearchFilters = {
+  keyword: '',
+  categoryId: '',
+  subcategory: '',
+  city: '',
+  area: '',
+  minPrice: '',
+  maxPrice: '',
+  condition: 'All',
+  sort: 'latest',
+  featuredOnly: false,
+  includeSamples: true,
+};
+
+interface AppContextValue {
+  authReady: boolean;
+  firebaseUser: User | null;
+  userProfile: UserPublic | null;
+  userPrivate: UserPrivate | null;
+  isAdmin: boolean;
+  lang: Language;
+  setLang: (lang: Language) => void;
+  t: (key: string) => string;
+  selectedCity: string;
+  setSelectedCity: (city: string) => void;
+  view: PageView;
+  selectedAdId: string | null;
+  selectedAdObj: Advertisement | null;
+  editingAd: Advertisement | null;
+  activeChatId: string | null;
+  filters: SearchFilters;
+  setFilters: (updater: Partial<SearchFilters> | ((prev: SearchFilters) => SearchFilters)) => void;
+  resetFilters: () => void;
+  navigate: (nextView: PageView, opts?: { ad?: Advertisement; adId?: string; chatId?: string; categoryId?: string }) => void;
+  categories: Category[];
+  banners: Banner[];
+  siteSettings: WebsiteSettings;
+  liveAds: Advertisement[];
+  allVisibleAds: Advertisement[];
+  favoriteIds: string[];
+  toggleFavorite: (adId: string) => Promise<void>;
+  authModalOpen: boolean;
+  openAuthModal: () => void;
+  closeAuthModal: () => void;
+  handleLogout: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
+  toasts: ToastItem[];
+  notify: (message: string, tone?: 'success' | 'error' | 'info') => void;
+  dismissToast: (id: string) => void;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+function parseInitialRoute(): { view: PageView; adId: string | null; categoryId: string } {
+  if (typeof window === 'undefined') return { view: 'home', adId: null, categoryId: '' };
+  const path = window.location.pathname;
+  if (path.startsWith('/admin')) return { view: 'admin', adId: null, categoryId: '' };
+  if (path.startsWith('/post-ad')) return { view: 'post-ad', adId: null, categoryId: '' };
+  if (path.startsWith('/dashboard')) return { view: 'dashboard', adId: null, categoryId: '' };
+  if (path.startsWith('/messages')) return { view: 'messages', adId: null, categoryId: '' };
+  if (path.startsWith('/browse')) return { view: 'browse', adId: null, categoryId: '' };
+  if (path.startsWith('/category/')) {
+    return { view: 'browse', adId: null, categoryId: path.replace('/category/', '').trim() };
+  }
+  if (path.startsWith('/ad/')) {
+    return { view: 'ad-detail', adId: path.replace('/ad/', '').trim(), categoryId: '' };
+  }
+  if (path.startsWith('/about')) return { view: 'about', adId: null, categoryId: '' };
+  if (path.startsWith('/contact')) return { view: 'contact', adId: null, categoryId: '' };
+  if (path.startsWith('/privacy')) return { view: 'privacy', adId: null, categoryId: '' };
+  if (path.startsWith('/terms')) return { view: 'terms', adId: null, categoryId: '' };
+  return { view: 'home', adId: null, categoryId: '' };
+}
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const initialRoute = parseInitialRoute();
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserPublic | null>(null);
+  const [userPrivate, setUserPrivate] = useState<UserPrivate | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  const [lang, setLangState] = useState<Language>(() => {
+    try {
+      return (localStorage.getItem('smg_lang') as Language) === 'ur' ? 'ur' : 'en';
+    } catch {
+      return 'en';
+    }
+  });
+  const [selectedCity, setSelectedCity] = useState<string>('');
+
+  const [view, setView] = useState<PageView>(initialRoute.view);
+  const [selectedAdId, setSelectedAdId] = useState<string | null>(initialRoute.adId);
+  const [selectedAdObj, setSelectedAdObj] = useState<Advertisement | null>(null);
+  const [editingAd, setEditingAd] = useState<Advertisement | null>(null);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+
+  const [filters, setFiltersState] = useState<SearchFilters>({
+    ...DEFAULT_FILTERS,
+    categoryId: initialRoute.categoryId,
+  });
+
+  const [firestoreCategories, setFirestoreCategories] = useState<Category[]>([]);
+  const [firestoreBanners, setFirestoreBanners] = useState<Banner[]>([]);
+  const [siteSettings, setSiteSettings] = useState<WebsiteSettings>({
+    siteName: 'SAB MILE GA',
+    announcementText: 'Post your classified advertisement for free across Pakistan — reviewed promptly by our moderation team.',
+    announcementTextUr: 'پاکستان بھر میں اپنا مفت اشتہار پوسٹ کریں — تصدیق کے بعد فوراً شائع ہوگا۔',
+    showAnnouncement: true,
+    supportEmail: 'support@sabmilega.pk',
+    supportPhone: '+92 300 000 0000',
+  });
+  const [liveAds, setLiveAds] = useState<Advertisement[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const notify = useCallback((message: string, tone: 'success' | 'error' | 'info' = 'info') => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, message, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 4500);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const setLang = useCallback((next: Language) => {
+    setLangState(next);
+    try {
+      localStorage.setItem('smg_lang', next);
+    } catch {
+      // ignore storage error
+    }
+  }, []);
+
+  const t = useCallback(
+    (key: string) => {
+      return TRANSLATIONS[lang][key] ?? TRANSLATIONS.en[key] ?? key;
+    },
+    [lang]
+  );
+
+  // Boot Firestore connectivity check
+  useEffect(() => {
+    testConnection();
+  }, []);
+
+  // Auth listener
+  const loadUserDetails = useCallback(async (user: User) => {
+    try {
+      const profile = await syncUserProfileOnLogin(user);
+      setUserProfile(profile);
+      const [priv, adminFlag] = await Promise.all([
+        getUserPrivateInfo(user.uid),
+        checkIsAdmin(user),
+      ]);
+      setUserPrivate(priv);
+      setIsAdmin(adminFlag);
+    } catch (err) {
+      console.error('Failed to sync user details:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      if (user) {
+        await loadUserDetails(user);
+      } else {
+        setUserProfile(null);
+        setUserPrivate(null);
+        setIsAdmin(false);
+        setFavoriteIds([]);
+      }
+      setAuthReady(true);
+    });
+    return unsub;
+  }, [loadUserDetails]);
+
+  const refreshProfile = useCallback(async () => {
+    if (firebaseUser) {
+      await loadUserDetails(firebaseUser);
+    }
+  }, [firebaseUser, loadUserDetails]);
+
+  // Public Firestore listeners
+  useEffect(() => {
+    const unsubAds = subscribeApprovedAds(
+      (ads) => setLiveAds(ads),
+      (err) => console.error('Ads subscription error:', err)
+    );
+    const unsubCats = subscribeCategories((cats) => setFirestoreCategories(cats));
+    const unsubBanners = subscribeBanners((banners) => setFirestoreBanners(banners));
+    const unsubSettings = subscribeWebsiteSettings((s) => setSiteSettings(s));
+    return () => {
+      unsubAds();
+      unsubCats();
+      unsubBanners();
+      unsubSettings();
+    };
+  }, []);
+
+  // Favorites listener gated on authReady + uid
+  const uid = firebaseUser?.uid;
+  useEffect(() => {
+    if (!authReady || !uid) {
+      setFavoriteIds([]);
+      return;
+    }
+    const unsubFav = subscribeFavorites(uid, (ids) => setFavoriteIds(ids));
+    return unsubFav;
+  }, [authReady, uid]);
+
+  // Browser back/forward navigation support
+  useEffect(() => {
+    const onPop = () => {
+      const parsed = parseInitialRoute();
+      setView(parsed.view);
+      setSelectedAdId(parsed.adId);
+      if (parsed.categoryId) {
+        setFiltersState((prev) => ({ ...prev, categoryId: parsed.categoryId }));
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const categories = useMemo(() => {
+    return firestoreCategories.length > 0 ? firestoreCategories : DEFAULT_CATEGORIES;
+  }, [firestoreCategories]);
+
+  const banners = useMemo(() => {
+    return firestoreBanners.length > 0 ? firestoreBanners : DEFAULT_BANNERS;
+  }, [firestoreBanners]);
+
+  const allVisibleAds = useMemo(() => {
+    const sortedLive = [...liveAds].sort((a, b) => {
+      const aTime = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+      const bTime = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+      return bTime - aTime;
+    });
+    return [...sortedLive, ...SAMPLE_ADS];
+  }, [liveAds]);
+
+  const setFilters = useCallback(
+    (updater: Partial<SearchFilters> | ((prev: SearchFilters) => SearchFilters)) => {
+      setFiltersState((prev) => (typeof updater === 'function' ? updater(prev) : { ...prev, ...updater }));
+    },
+    []
+  );
+
+  const resetFilters = useCallback(() => {
+    setFiltersState(DEFAULT_FILTERS);
+  }, []);
+
+  const navigate = useCallback(
+    (
+      nextView: PageView,
+      opts?: { ad?: Advertisement; adId?: string; chatId?: string; categoryId?: string }
+    ) => {
+      setView(nextView);
+      if (opts?.ad) {
+        setSelectedAdObj(opts.ad);
+        setSelectedAdId(opts.ad.id);
+        if (nextView === 'edit-ad') setEditingAd(opts.ad);
+      } else if (opts?.adId) {
+        setSelectedAdId(opts.adId);
+        setSelectedAdObj(null);
+      }
+      if (opts?.chatId !== undefined) {
+        setActiveChatId(opts.chatId);
+      }
+      if (opts?.categoryId !== undefined) {
+        setFiltersState((prev) => ({ ...prev, categoryId: opts.categoryId || '', subcategory: '' }));
+      }
+
+      let targetUrl = '/';
+      if (nextView === 'browse') targetUrl = opts?.categoryId ? `/category/${opts.categoryId}` : '/browse';
+      else if (nextView === 'ad-detail') targetUrl = `/ad/${opts?.ad?.id || opts?.adId || ''}`;
+      else if (nextView === 'post-ad') targetUrl = '/post-ad';
+      else if (nextView === 'edit-ad') targetUrl = '/post-ad';
+      else if (nextView === 'dashboard') targetUrl = '/dashboard';
+      else if (nextView === 'messages') targetUrl = '/messages';
+      else if (nextView === 'admin') targetUrl = '/admin';
+      else if (nextView === 'about') targetUrl = '/about';
+      else if (nextView === 'contact') targetUrl = '/contact';
+      else if (nextView === 'privacy') targetUrl = '/privacy';
+      else if (nextView === 'terms') targetUrl = '/terms';
+
+      if (window.location.pathname !== targetUrl) {
+        window.history.pushState({}, '', targetUrl);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    []
+  );
+
+  const toggleFavorite = useCallback(
+    async (adId: string) => {
+      if (!firebaseUser) {
+        setAuthModalOpen(true);
+        notify('Please sign in to save advertisements to favorites.', 'info');
+        return;
+      }
+      const isFav = favoriteIds.includes(adId);
+      try {
+        await toggleFavoriteAd(firebaseUser.uid, adId, isFav);
+        notify(isFav ? 'Removed from saved ads.' : 'Saved to your favorites.', 'success');
+      } catch {
+        notify('Could not update favorites.', 'error');
+      }
+    },
+    [firebaseUser, favoriteIds, notify]
+  );
+
+  const handleLogout = useCallback(async () => {
+    await signOut(auth);
+    notify('Signed out securely.', 'info');
+    if (view === 'dashboard' || view === 'post-ad' || view === 'edit-ad' || view === 'messages') {
+      navigate('home');
+    }
+  }, [notify, view, navigate]);
+
+  const value: AppContextValue = {
+    authReady,
+    firebaseUser,
+    userProfile,
+    userPrivate,
+    isAdmin,
+    lang,
+    setLang,
+    t,
+    selectedCity,
+    setSelectedCity,
+    view,
+    selectedAdId,
+    selectedAdObj,
+    editingAd,
+    activeChatId,
+    filters,
+    setFilters,
+    resetFilters,
+    navigate,
+    categories,
+    banners,
+    siteSettings,
+    liveAds,
+    allVisibleAds,
+    favoriteIds,
+    toggleFavorite,
+    authModalOpen,
+    openAuthModal: () => setAuthModalOpen(true),
+    closeAuthModal: () => setAuthModalOpen(false),
+    handleLogout,
+    refreshProfile,
+    toasts,
+    notify,
+    dismissToast,
+  };
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used inside AppProvider');
+  return ctx;
+}
