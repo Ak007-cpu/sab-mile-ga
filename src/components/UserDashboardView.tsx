@@ -17,6 +17,7 @@ import { PAKISTAN_CITIES } from '../data/categoriesAndCities';
 import { formatPKR, formatTimeAgo } from '../i18n/translations';
 import { uploadMarketplaceMedia } from '../lib/mediaUpload';
 import {
+  adminModerateAd,
   deleteAdvertisement,
   markAdAsSold,
   subscribeUserAds,
@@ -33,6 +34,7 @@ export function UserDashboardView() {
     firebaseUser,
     userProfile,
     userPrivate,
+    isAdmin,
     allVisibleAds,
     favoriteIds,
     openAuthModal,
@@ -47,6 +49,18 @@ export function UserDashboardView() {
   const [statusFilter, setStatusFilter] = useState<'all' | AdStatus>('all');
   const [myAds, setMyAds] = useState<Advertisement[]>([]);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [justPosted, setJustPosted] = useState<{ id: string; title: string; status: string } | null>(() => {
+    try {
+      const raw = window.sessionStorage.getItem('smg_just_posted');
+      if (raw) {
+        window.sessionStorage.removeItem('smg_just_posted');
+        return JSON.parse(raw) as { id: string; title: string; status: string };
+      }
+    } catch {
+      // ignore storage read error
+    }
+    return null;
+  });
 
   // Profile state
   const [displayName, setDisplayName] = useState(userProfile?.displayName || '');
@@ -251,6 +265,42 @@ export function UserDashboardView() {
         </div>
       </div>
 
+      {justPosted && (
+        <div className="mb-6 bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-bold text-emerald-950">
+                {justPosted.status === 'approved'
+                  ? `"${justPosted.title}" is now live on SAB MILE GA!`
+                  : `"${justPosted.title}" was submitted!`}
+              </p>
+              <p className="text-xs text-emerald-800">
+                {justPosted.status === 'approved'
+                  ? 'Buyers across Pakistan can now see your listing on the homepage and search.'
+                  : 'Your advertisement is saved under Pending and will appear publicly once approved by Admin.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('home')}
+              className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+            >
+              View Marketplace
+            </button>
+            <button
+              type="button"
+              onClick={() => setJustPosted(null)}
+              className="px-2.5 py-1.5 rounded-lg text-xs text-emerald-800 hover:bg-emerald-100"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Sidebar Navigation */}
         <aside className="lg:col-span-3 space-y-1.5">
@@ -389,6 +439,24 @@ export function UserDashboardView() {
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                             <span>{t('editAd')}</span>
+                          </button>
+                        )}
+                        {isAdmin && ad.status === 'pending' && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await adminModerateAd(
+                                firebaseUser.uid,
+                                userProfile.displayName || 'Admin',
+                                ad.id,
+                                'approved'
+                              );
+                              notify('Advertisement approved and published live!', 'success');
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-xs font-semibold text-white"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Approve & Publish</span>
                           </button>
                         )}
                         {ad.status === 'approved' && (

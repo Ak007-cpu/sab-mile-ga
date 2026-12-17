@@ -11,6 +11,7 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
     firebaseUser,
     userProfile,
     userPrivate,
+    isAdmin,
     categories,
     editingAd,
     openAuthModal,
@@ -32,10 +33,12 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
   const [images, setImages] = useState<string[]>([]);
   const [videoUrl, setVideoUrl] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadProgressText, setUploadProgressText] = useState('');
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const phonePrefilledRef = useRef(false);
+  const errorBoxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!isEditing && !phonePrefilledRef.current && userPrivate?.phone) {
@@ -81,6 +84,18 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
     return Array.isArray(list) && list.length > 0 ? list : ['Main City'];
   }, [currentCity]);
 
+  useEffect(() => {
+    if (!currentCategorySubs.includes(subcategory)) {
+      setSubcategory(currentCategorySubs[0] || 'General');
+    }
+  }, [currentCategorySubs, subcategory]);
+
+  useEffect(() => {
+    if (!currentCityAreas.includes(area)) {
+      setArea(currentCityAreas[0] || 'Main City');
+    }
+  }, [currentCityAreas, area]);
+
   if (!firebaseUser) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center">
@@ -125,6 +140,14 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
     return raw;
   };
 
+  const showValidationError = (msg: string) => {
+    setFormError(msg);
+    notify(msg, 'error');
+    setTimeout(() => {
+      errorBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 50);
+  };
+
   const handlePhotoFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
@@ -136,20 +159,23 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
     }
 
     setUploadingPhoto(true);
+    const files = Array.from(fileList).slice(0, remaining);
+    let successCount = 0;
     try {
-      const files = Array.from(fileList).slice(0, remaining);
-      const uploadedUrls: string[] = [];
-      for (const file of files) {
-        const url = await uploadMarketplaceMedia(file, 'ads');
-        uploadedUrls.push(url);
+      for (let idx = 0; idx < files.length; idx++) {
+        setUploadProgressText(`Uploading ${idx + 1}/${files.length}...`);
+        const url = await uploadMarketplaceMedia(files[idx], 'ads');
+        setImages((prev) => (prev.length < FIELD_LIMITS.AD_IMAGES_MAX ? [...prev, url] : prev));
+        successCount += 1;
       }
-      setImages((prev) => [...prev, ...uploadedUrls]);
-      notify(`${uploadedUrls.length} photo(s) uploaded.`, 'success');
+      if (successCount > 0) {
+        notify(`${successCount} photo(s) uploaded.`, 'success');
+      }
     } catch (err) {
       const msg = formatSubmissionError(err);
-      setFormError(msg);
-      notify(msg, 'error');
+      showValidationError(msg);
     } finally {
+      setUploadProgressText('');
       setUploadingPhoto(false);
       e.target.value = '';
     }
@@ -166,8 +192,7 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
       notify('Video uploaded successfully.', 'success');
     } catch (err) {
       const msg = formatSubmissionError(err);
-      setFormError(msg);
-      notify(msg, 'error');
+      showValidationError(msg);
     } finally {
       setUploadingVideo(false);
       e.target.value = '';
@@ -178,39 +203,34 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
     e.preventDefault();
     setFormError('');
 
+    if (uploadingPhoto || uploadingVideo) {
+      showValidationError('Please wait — your photo or video is still uploading.');
+      return;
+    }
+
     const cleanTitle = title.trim();
     const cleanDesc = description.trim();
     const cleanPhone = contactPhone.trim();
     const numericPrice = Number(price);
 
     if (cleanTitle.length < FIELD_LIMITS.AD_TITLE_MIN) {
-      const msg = 'Advertisement title must be at least 3 characters.';
-      setFormError(msg);
-      notify(msg, 'error');
+      showValidationError('Advertisement title must be at least 3 characters.');
       return;
     }
     if (!price.trim() || !Number.isFinite(numericPrice) || numericPrice < 0 || numericPrice > FIELD_LIMITS.AD_PRICE_MAX) {
-      const msg = 'Please enter a valid price in PKR (0 or higher).';
-      setFormError(msg);
-      notify(msg, 'error');
+      showValidationError('Please enter a valid price in PKR (0 or higher).');
       return;
     }
     if (cleanPhone.length < FIELD_LIMITS.PHONE_MIN || cleanPhone.length > FIELD_LIMITS.PHONE_MAX) {
-      const msg = 'Please enter a valid contact phone number (7 to 25 digits, e.g. +923001234567).';
-      setFormError(msg);
-      notify(msg, 'error');
+      showValidationError('Please enter a valid contact phone number (7 to 25 characters, e.g. 03001234567 or +923001234567).');
       return;
     }
     if (cleanDesc.length < FIELD_LIMITS.AD_DESC_MIN) {
-      const msg = 'Product description must be at least 10 characters.';
-      setFormError(msg);
-      notify(msg, 'error');
+      showValidationError('Product description must be at least 10 characters.');
       return;
     }
     if (images.length === 0) {
-      const msg = 'Please upload at least 1 product photo before submitting.';
-      setFormError(msg);
-      notify(msg, 'error');
+      showValidationError('Please upload at least 1 product photo before submitting.');
       return;
     }
 
@@ -241,23 +261,44 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
 
       if (isEditing && editingAd) {
         await updateAdvertisementByOwner(editingAd.id, payload);
+        try {
+          window.sessionStorage.setItem(
+            'smg_just_posted',
+            JSON.stringify({ id: editingAd.id, title: cleanTitle, status: 'pending' })
+          );
+        } catch {
+          // ignore storage errors
+        }
         notify('Advertisement updated and sent for Admin approval.', 'success');
       } else {
-        await createAdvertisement(
+        const created = await createAdvertisement(
           {
             uid: firebaseUser.uid,
             displayName: resolvedDisplayName,
             photoURL: userProfile?.photoURL || firebaseUser.photoURL || undefined,
+            isAdmin,
           },
           payload
         );
-        notify('Advertisement submitted! Status is Pending until approved by an Admin.', 'success');
+        try {
+          window.sessionStorage.setItem(
+            'smg_just_posted',
+            JSON.stringify({ id: created.id, title: created.title, status: created.status })
+          );
+        } catch {
+          // ignore storage errors
+        }
+        notify(
+          created.status === 'approved'
+            ? 'Advertisement published live on SAB MILE GA!'
+            : 'Advertisement submitted! Status is Pending until approved by an Admin.',
+          'success'
+        );
       }
       navigate('dashboard');
     } catch (err) {
       const msg = formatSubmissionError(err);
-      setFormError(msg);
-      notify(msg, 'error');
+      showValidationError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -271,6 +312,16 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
         </h1>
         <p className="text-sm text-slate-600 mt-1">{t('approvalNote')}</p>
       </div>
+
+      {formError && (
+        <div
+          ref={errorBoxRef}
+          className="mb-5 flex items-start gap-2.5 p-4 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-sm font-medium"
+        >
+          <AlertCircle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+          <span>{formError}</span>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} noValidate className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
         {/* Title */}
@@ -466,9 +517,9 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
             ))}
 
             {images.length < FIELD_LIMITS.AD_IMAGES_MAX && (
-              <label className="aspect-[4/3] rounded-xl border-2 border-dashed border-slate-300 hover:border-emerald-600 bg-slate-50 flex flex-col items-center justify-center gap-1.5 cursor-pointer text-slate-600 hover:text-emerald-800 transition-colors">
-                {uploadingPhoto ? <Loader2 className="w-5 h-5 animate-spin" /> : <ImagePlus className="w-5 h-5" />}
-                <span className="text-xs font-medium">{uploadingPhoto ? 'Uploading...' : 'Add Photos'}</span>
+              <label className="aspect-[4/3] rounded-xl border-2 border-dashed border-slate-300 hover:border-emerald-600 bg-slate-50 flex flex-col items-center justify-center gap-1.5 cursor-pointer text-slate-600 hover:text-emerald-800 transition-colors text-center px-2">
+                {uploadingPhoto ? <Loader2 className="w-5 h-5 animate-spin text-emerald-700" /> : <ImagePlus className="w-5 h-5" />}
+                <span className="text-xs font-medium">{uploadingPhoto ? (uploadProgressText || 'Uploading...') : 'Add Photos'}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -527,10 +578,16 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
           </button>
           <button
             type="submit"
-            disabled={submitting || uploadingPhoto || uploadingVideo}
+            disabled={submitting}
             className="px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold transition-colors disabled:opacity-60"
           >
-            {submitting ? 'Submitting...' : isEditing ? t('saveChangesBtn') : t('submitAdBtn')}
+            {submitting
+              ? 'Submitting...'
+              : uploadingPhoto || uploadingVideo
+              ? 'Uploading media...'
+              : isEditing
+              ? t('saveChangesBtn')
+              : t('submitAdBtn')}
           </button>
         </div>
       </form>

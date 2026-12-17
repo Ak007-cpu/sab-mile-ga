@@ -40,8 +40,8 @@ async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; contentT
     return { blob: file, contentType: 'image/gif', ext: 'gif' };
   }
 
-  // Try resizing/compressing large images or normalizing mobile formats to crisp JPEG
-  if (typeof document !== 'undefined' && (file.size > 1.2 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(mime))) {
+  // Try resizing/compressing images > 350 KB or normalizing mobile formats to crisp JPEG
+  if (typeof document !== 'undefined' && (file.size > 350 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(mime))) {
     const objectUrl = URL.createObjectURL(file);
     try {
       const img = await withTimeout(
@@ -55,7 +55,7 @@ async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; contentT
         'Image decode'
       );
 
-      const maxDim = 1600;
+      const maxDim = 1440;
       let { width, height } = img;
       if (width > maxDim || height > maxDim) {
         const scale = Math.min(maxDim / width, maxDim / height);
@@ -70,7 +70,7 @@ async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; contentT
       if (ctx) {
         ctx.drawImage(img, 0, 0, width, height);
         const compressed = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.84)
+          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82)
         );
         if (compressed && compressed.size > 0 && compressed.size <= 6 * 1024 * 1024) {
           return { blob: compressed, contentType: 'image/jpeg', ext: 'jpg' };
@@ -83,9 +83,16 @@ async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; contentT
     }
   }
 
+  const extMimeMap: Record<string, string> = {
+    png: 'image/png',
+    webp: 'image/webp',
+    gif: 'image/gif',
+    heic: 'image/heic',
+    heif: 'image/heif',
+  };
   const normalizedType =
-    mime === 'image/jpg' || mime === 'image/pjpeg' || !mime
-      ? 'image/jpeg'
+    mime === 'image/jpg' || mime === 'image/pjpeg' || !mime || mime === 'application/octet-stream'
+      ? extMimeMap[ext] || 'image/jpeg'
       : mime;
   return { blob: file, contentType: normalizedType, ext };
 }
@@ -104,6 +111,37 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
       }
     );
   });
+}
+
+async function postMediaToServer(
+  uploadBlob: Blob,
+  fileName: string,
+  contentType: string,
+  idToken: string
+): Promise<Response> {
+  const formData = new FormData();
+  const uploadFile = new File([uploadBlob], fileName, { type: contentType });
+  formData.append('file', uploadFile);
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 30000) : null;
+  try {
+    return await fetch('/api/upload', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: formData,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Upload timed out. Please try a smaller photo or check your connection.');
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 export async function uploadMarketplaceMedia(
@@ -142,45 +180,44 @@ export async function uploadMarketplaceMedia(
 
   const fileName = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}.${safeExt}`;
 
-  // Primary: Firebase Cloud Storage (strict 4.5s timeout so unprovisioned buckets fall back immediately)
+  // Primary: App server /api/upload (fast local/disk endpoint, retries once with refreshed token on 401)
+  let serverFailReason = '';
+  let shouldFallbackToStorage = false;
+  try {
+    let idToken = await user.getIdToken();
+    let resp = await postMediaToServer(uploadBlob, fileName, contentType, idToken);
+    if (resp.status === 401) {
+      idToken = await user.getIdToken(true);
+      resp = await postMediaToServer(uploadBlob, fileName, contentType, idToken);
+    }
+
+    if (resp.ok) {
+      const data = (await resp.json()) as { url?: string };
+      if (data.url) return data.url;
+      serverFailReason = 'Upload succeeded but server returned no image URL.';
+    } else if (resp.status === 404 || resp.status === 502 || resp.status === 503) {
+      shouldFallbackToStorage = true;
+      serverFailReason = `Server upload unavailable (${resp.status}).`;
+    } else {
+      const payload = (await resp.json().catch(() => ({}))) as { error?: string };
+      serverFailReason = payload.error || `Media upload failed (${resp.status}). Please try again.`;
+    }
+  } catch (serverErr) {
+    shouldFallbackToStorage = true;
+    serverFailReason = serverErr instanceof Error ? serverErr.message : 'Network error during upload.';
+  }
+
+  if (!shouldFallbackToStorage) {
+    throw new Error(serverFailReason);
+  }
+
+  // Fallback: Firebase Cloud Storage (only when /api/upload is unreachable)
   try {
     const storageRef = ref(storage, `${folder}/${user.uid}/${fileName}`);
-    await withTimeout(uploadBytes(storageRef, uploadBlob, { contentType }), 4500, 'Storage upload');
+    await withTimeout(uploadBytes(storageRef, uploadBlob, { contentType }), 5000, 'Storage upload');
     return await withTimeout(getDownloadURL(storageRef), 3000, 'Storage URL');
   } catch {
-    const idToken = await user.getIdToken();
-    const formData = new FormData();
-    const uploadFile = new File([uploadBlob], fileName, { type: contentType });
-    formData.append('file', uploadFile);
-
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), 25000) : null;
-    let resp: Response;
-    try {
-      resp = await fetch('/api/upload', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: formData,
-        ...(controller ? { signal: controller.signal } : {}),
-      });
-    } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') {
-        throw new Error('Upload timed out. Please try a smaller photo or check your connection.');
-      }
-      throw err;
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-
-    if (!resp.ok) {
-      const payload = (await resp.json().catch(() => ({}))) as { error?: string };
-      throw new Error(payload.error || 'Media upload failed. Please try again.');
-    }
-
-    const data = (await resp.json()) as { url: string };
-    return data.url;
+    throw new Error(serverFailReason || 'Media upload failed. Please try again.');
   }
 }
 

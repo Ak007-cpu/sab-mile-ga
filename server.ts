@@ -8,7 +8,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const rootDir = process.cwd();
 const uploadsDir = path.resolve(rootDir, 'uploads');
 const apkDir = path.resolve(uploadsDir, 'apk');
@@ -209,7 +209,7 @@ app.post('/api/upload', async (req, res) => {
       return;
     }
 
-    const isVideo = file.mimetype.startsWith('video/');
+    const isVideo = file.mimetype.startsWith('video/') || ['.mp4', '.webm', '.mov'].includes(ext);
     if (!isVideo && file.size > 6 * 1024 * 1024) {
       res.status(400).json({ error: 'Image size must be 6MB or less.' });
       return;

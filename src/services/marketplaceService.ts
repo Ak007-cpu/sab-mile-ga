@@ -306,7 +306,7 @@ export function subscribeUserAds(
 }
 
 export async function createAdvertisement(
-  owner: { uid: string; displayName: string; photoURL?: string },
+  owner: { uid: string; displayName: string; photoURL?: string; isAdmin?: boolean },
   input: {
     title: string;
     description: string;
@@ -353,6 +353,7 @@ export async function createAdvertisement(
   const safeCity = clampStr(input.city, FIELD_LIMITS.CITY_MAX);
   const safeArea = clampStr(input.area, FIELD_LIMITS.AREA_MAX);
   const safeOwnerName = clampStr(owner.displayName, FIELD_LIMITS.DISPLAY_NAME_MAX) || 'SAB MILE GA Member';
+  const desiredStatus = owner.isAdmin ? 'approved' : 'pending';
 
   const payload: Record<string, unknown> = {
     id: adId,
@@ -370,7 +371,7 @@ export async function createAdvertisement(
     area: safeArea.length >= 2 ? safeArea : 'Main City',
     contactPhone: clampStr(input.contactPhone, FIELD_LIMITS.PHONE_MAX),
     images: cleanImages,
-    status: 'pending',
+    status: desiredStatus,
     featured: false,
     viewsCount: 0,
     createdAt: serverTimestamp(),
@@ -382,9 +383,26 @@ export async function createAdvertisement(
 
   try {
     await setDoc(doc(db, 'ads', adId), payload);
-    await logActivity(owner.uid, safeOwnerName, 'ad_submitted', 'ad', adId, `Submitted ad "${title}" for approval`);
+    await logActivity(
+      owner.uid,
+      safeOwnerName,
+      desiredStatus === 'approved' ? 'ad_published_admin' : 'ad_submitted',
+      'ad',
+      adId,
+      desiredStatus === 'approved' ? `Published ad "${title}" directly` : `Submitted ad "${title}" for approval`
+    );
     return payload as unknown as Advertisement;
   } catch (error) {
+    if (desiredStatus === 'approved') {
+      try {
+        const fallbackPayload = { ...payload, status: 'pending' };
+        await setDoc(doc(db, 'ads', adId), fallbackPayload);
+        await logActivity(owner.uid, safeOwnerName, 'ad_submitted', 'ad', adId, `Submitted ad "${title}" for approval`);
+        return fallbackPayload as unknown as Advertisement;
+      } catch (fallbackError) {
+        handleFirestoreError(fallbackError, OperationType.CREATE, path);
+      }
+    }
     handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
