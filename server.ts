@@ -169,40 +169,47 @@ app.get('/api/health', (_req, res) => {
 });
 
 // Authenticated media upload endpoint (used alongside Firebase Storage)
-app.post('/api/upload', upload.single('file'), async (req, res) => {
+app.post('/api/upload', async (req, res) => {
   const verified = await verifyFirebaseBearerToken(req.headers.authorization);
   if (!verified) {
     res.status(401).json({ error: 'Authentication required to upload media.' });
     return;
   }
 
-  const file = req.file;
-  if (!file) {
-    res.status(400).json({ error: 'No media file received.' });
-    return;
-  }
+  upload.single('file')(req, res, (err) => {
+    if (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Media upload failed.' });
+      return;
+    }
 
-  const ext = ALLOWED_MIME_EXT[file.mimetype];
-  if (!ext) {
-    res.status(400).json({ error: 'Invalid file type.' });
-    return;
-  }
+    const file = req.file;
+    if (!file) {
+      res.status(400).json({ error: 'No media file received.' });
+      return;
+    }
 
-  const isVideo = file.mimetype.startsWith('video/');
-  if (!isVideo && file.size > 6 * 1024 * 1024) {
-    res.status(400).json({ error: 'Image size must be 6MB or less.' });
-    return;
-  }
+    const ext = ALLOWED_MIME_EXT[file.mimetype];
+    if (!ext) {
+      res.status(400).json({ error: 'Invalid file type.' });
+      return;
+    }
 
-  const safeName = `${Date.now()}_${crypto.randomUUID().replace(/-/g, '')}${ext}`;
-  const targetPath = path.resolve(uploadsDir, safeName);
-  if (!targetPath.startsWith(uploadsDir + path.sep)) {
-    res.status(400).json({ error: 'Invalid upload path.' });
-    return;
-  }
+    const isVideo = file.mimetype.startsWith('video/');
+    if (!isVideo && file.size > 6 * 1024 * 1024) {
+      res.status(400).json({ error: 'Image size must be 6MB or less.' });
+      return;
+    }
 
-  fs.writeFileSync(targetPath, file.buffer);
-  res.json({ url: `/uploads/${safeName}`, mimeType: file.mimetype, size: file.size });
+    const safeName = `${Date.now()}_${crypto.randomUUID().replace(/-/g, '')}${ext}`;
+    const targetPath = path.resolve(uploadsDir, safeName);
+    if (!targetPath.startsWith(uploadsDir + path.sep)) {
+      res.status(400).json({ error: 'Invalid upload path.' });
+      return;
+    }
+
+    fs.writeFileSync(targetPath, file.buffer);
+    res.json({ url: `/uploads/${safeName}`, mimeType: file.mimetype, size: file.size });
+  });
 });
 
 // Admin-only APK upload endpoint

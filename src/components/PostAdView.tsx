@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ImagePlus, Loader2, Trash2, Video } from 'lucide-react';
+import { AlertCircle, ImagePlus, Loader2, Trash2, Video } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { PAKISTAN_CITIES } from '../data/categoriesAndCities';
 import { uploadMarketplaceMedia } from '../lib/mediaUpload';
@@ -34,6 +34,13 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  useEffect(() => {
+    if (!isEditing && userPrivate?.phone && contactPhone === '+92') {
+      setContactPhone(userPrivate.phone);
+    }
+  }, [isEditing, userPrivate?.phone, contactPhone]);
 
   useEffect(() => {
     if (isEditing && editingAd) {
@@ -62,7 +69,7 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
     [city]
   );
 
-  if (!firebaseUser || !userProfile) {
+  if (!firebaseUser) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center">
         <div className="bg-white border border-slate-200 rounded-2xl p-8 space-y-4">
@@ -80,7 +87,7 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
     );
   }
 
-  if (userProfile.status === 'suspended') {
+  if (userProfile?.status === 'suspended') {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center">
         <div className="bg-white border border-rose-200 rounded-2xl p-8 space-y-3">
@@ -93,9 +100,23 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
     );
   }
 
+  const formatSubmissionError = (err: unknown): string => {
+    const raw = err instanceof Error ? err.message : 'Could not save advertisement.';
+    if (raw.startsWith('{') && raw.includes('"error"')) {
+      try {
+        const parsed = JSON.parse(raw) as { error?: string };
+        if (parsed.error) return parsed.error;
+      } catch {
+        // ignore JSON parse fallback
+      }
+    }
+    return raw;
+  };
+
   const handlePhotoFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
+    setFormError('');
     const remaining = FIELD_LIMITS.AD_IMAGES_MAX - images.length;
     if (remaining <= 0) {
       notify(`Maximum ${FIELD_LIMITS.AD_IMAGES_MAX} photos allowed per advertisement.`, 'info');
@@ -111,9 +132,11 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
         uploadedUrls.push(url);
       }
       setImages((prev) => [...prev, ...uploadedUrls]);
-      notify(`${uploadedUrls.length} photo(s) uploaded to cloud storage.`, 'success');
+      notify(`${uploadedUrls.length} photo(s) uploaded.`, 'success');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Photo upload failed.', 'error');
+      const msg = formatSubmissionError(err);
+      setFormError(msg);
+      notify(msg, 'error');
     } finally {
       setUploadingPhoto(false);
       e.target.value = '';
@@ -123,13 +146,16 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
   const handleVideoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setFormError('');
     setUploadingVideo(true);
     try {
       const url = await uploadMarketplaceMedia(file, 'ads');
       setVideoUrl(url);
       notify('Video uploaded successfully.', 'success');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Video upload failed.', 'error');
+      const msg = formatSubmissionError(err);
+      setFormError(msg);
+      notify(msg, 'error');
     } finally {
       setUploadingVideo(false);
       e.target.value = '';
@@ -138,33 +164,58 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError('');
+
+    const cleanTitle = title.trim();
+    const cleanDesc = description.trim();
+    const cleanPhone = contactPhone.trim();
+
+    if (cleanTitle.length < FIELD_LIMITS.AD_TITLE_MIN) {
+      const msg = 'Advertisement title must be at least 3 characters.';
+      setFormError(msg);
+      notify(msg, 'error');
+      return;
+    }
+    if (cleanPhone.length < FIELD_LIMITS.PHONE_MIN || cleanPhone.length > FIELD_LIMITS.PHONE_MAX) {
+      const msg = 'Please enter a valid contact phone number (7 to 25 digits, e.g. +923001234567).';
+      setFormError(msg);
+      notify(msg, 'error');
+      return;
+    }
+    if (cleanDesc.length < FIELD_LIMITS.AD_DESC_MIN) {
+      const msg = 'Product description must be at least 10 characters.';
+      setFormError(msg);
+      notify(msg, 'error');
+      return;
+    }
     if (images.length === 0) {
-      notify('Please upload at least 1 product photo.', 'error');
+      const msg = 'Please upload at least 1 product photo before submitting.';
+      setFormError(msg);
+      notify(msg, 'error');
       return;
     }
-    if (title.trim().length < FIELD_LIMITS.AD_TITLE_MIN) {
-      notify('Title must be at least 3 characters.', 'error');
-      return;
-    }
-    if (description.trim().length < FIELD_LIMITS.AD_DESC_MIN) {
-      notify('Description must be at least 10 characters.', 'error');
-      return;
-    }
+
+    const resolvedDisplayName =
+      userProfile?.displayName?.trim() ||
+      firebaseUser.displayName?.trim() ||
+      firebaseUser.email?.split('@')[0] ||
+      firebaseUser.phoneNumber ||
+      'SAB MILE GA Member';
 
     setSubmitting(true);
     try {
       const payload = {
-        title: title.trim(),
-        description: description.trim(),
-        categoryId,
+        title: cleanTitle,
+        description: cleanDesc,
+        categoryId: currentCategory?.id || categoryId || 'other-products',
         categoryName: currentCategory?.name || 'Other Products',
-        subcategory: subcategory || 'General',
-        price: Number(price) || 0,
+        subcategory: subcategory || currentCategory?.subcategories[0] || 'General',
+        price: Math.max(0, Number(price) || 0),
         negotiable,
         condition,
         city,
         area,
-        contactPhone: contactPhone.trim(),
+        contactPhone: cleanPhone,
         images,
         videoUrl: videoUrl.trim() || undefined,
       };
@@ -174,14 +225,20 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
         notify('Advertisement updated and sent for Admin approval.', 'success');
       } else {
         await createAdvertisement(
-          { uid: firebaseUser.uid, displayName: userProfile.displayName, photoURL: userProfile.photoURL },
+          {
+            uid: firebaseUser.uid,
+            displayName: resolvedDisplayName,
+            photoURL: userProfile?.photoURL || firebaseUser.photoURL || undefined,
+          },
           payload
         );
         notify('Advertisement submitted! Status is Pending until approved by an Admin.', 'success');
       }
       navigate('dashboard');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Could not save advertisement.', 'error');
+      const msg = formatSubmissionError(err);
+      setFormError(msg);
+      notify(msg, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -395,7 +452,7 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
                 <span className="text-xs font-medium">{uploadingPhoto ? 'Uploading...' : 'Add Photos'}</span>
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  accept="image/*"
                   multiple
                   disabled={uploadingPhoto}
                   onChange={handlePhotoFiles}
@@ -433,6 +490,13 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
           </div>
           {videoUrl && <video controls src={videoUrl} className="w-full max-h-56 rounded-xl bg-black mt-2" />}
         </div>
+
+        {formError && (
+          <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs">
+            <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+            <span>{formError}</span>
+          </div>
+        )}
 
         <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
           <button

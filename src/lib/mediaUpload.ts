@@ -1,8 +1,105 @@
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { auth, storage } from './firebase';
 
-const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']);
+const ALLOWED_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/pjpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/heic',
+  'image/heif',
+]);
 const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
+
+function getFileExtension(name: string): string {
+  return name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || '';
+}
+
+function isImageFile(file: File): boolean {
+  const mime = (file.type || '').toLowerCase();
+  if (ALLOWED_IMAGE_TYPES.has(mime)) return true;
+  const ext = getFileExtension(file.name);
+  return ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'].includes(ext);
+}
+
+function isVideoFile(file: File): boolean {
+  const mime = (file.type || '').toLowerCase();
+  if (ALLOWED_VIDEO_TYPES.has(mime)) return true;
+  const ext = getFileExtension(file.name);
+  return ['mp4', 'webm', 'mov'].includes(ext);
+}
+
+async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; contentType: string; ext: string }> {
+  const mime = (file.type || '').toLowerCase();
+  const ext = getFileExtension(file.name) || 'jpg';
+
+  // Keep small GIFs untouched to preserve animation
+  if (mime === 'image/gif' && file.size <= 5 * 1024 * 1024) {
+    return { blob: file, contentType: 'image/gif', ext: 'gif' };
+  }
+
+  // Try resizing/compressing large images or normalizing mobile formats to crisp JPEG
+  if (typeof document !== 'undefined' && (file.size > 1.2 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(mime))) {
+    try {
+      const objectUrl = URL.createObjectURL(file);
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Image decode failed'));
+        el.src = objectUrl;
+      });
+      URL.revokeObjectURL(objectUrl);
+
+      const maxDim = 1600;
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const scale = Math.min(maxDim / width, maxDim / height);
+        width = Math.max(1, Math.round(width * scale));
+        height = Math.max(1, Math.round(height * scale));
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressed = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.84)
+        );
+        if (compressed && compressed.size > 0 && compressed.size <= 6 * 1024 * 1024) {
+          return { blob: compressed, contentType: 'image/jpeg', ext: 'jpg' };
+        }
+      }
+    } catch {
+      // Fall through to raw upload if canvas decode is unsupported
+    }
+  }
+
+  const normalizedType =
+    mime === 'image/jpg' || mime === 'image/pjpeg' || !mime
+      ? 'image/jpeg'
+      : mime;
+  return { blob: file, contentType: normalizedType, ext };
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out`)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 export async function uploadMarketplaceMedia(
   file: File,
@@ -13,33 +110,43 @@ export async function uploadMarketplaceMedia(
     throw new Error('Please sign in before uploading photos or videos.');
   }
 
-  const isVideo = ALLOWED_VIDEO_TYPES.has(file.type);
-  const isImage = ALLOWED_IMAGE_TYPES.has(file.type);
+  const isVideo = isVideoFile(file);
+  const isImage = !isVideo && isImageFile(file);
   if (!isImage && !isVideo) {
     throw new Error('Unsupported file format. Upload JPEG, PNG, WebP images or MP4/WebM video.');
   }
   if (folder === 'avatars' && !isImage) {
     throw new Error('Profile photo must be a JPEG, PNG, or WebP image.');
   }
-  if (isImage && file.size > 6 * 1024 * 1024) {
-    throw new Error('Image size must be under 6 MB.');
-  }
-  if (isVideo && file.size > 15 * 1024 * 1024) {
+
+  let uploadBlob: Blob = file;
+  let contentType = (file.type || '').toLowerCase() || (isVideo ? 'video/mp4' : 'image/jpeg');
+  let safeExt = getFileExtension(file.name) || (isVideo ? 'mp4' : 'jpg');
+
+  if (isImage) {
+    const prepared = await compressImageIfNeeded(file);
+    uploadBlob = prepared.blob;
+    contentType = prepared.contentType;
+    safeExt = prepared.ext;
+    if (uploadBlob.size > 6 * 1024 * 1024) {
+      throw new Error('Image size must be under 6 MB.');
+    }
+  } else if (file.size > 15 * 1024 * 1024) {
     throw new Error('Video size must be under 15 MB.');
   }
 
-  const safeExt = file.name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || (isVideo ? 'mp4' : 'jpg');
   const fileName = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}.${safeExt}`;
 
-  // Primary: Firebase Cloud Storage
+  // Primary: Firebase Cloud Storage (strict 4.5s timeout so unprovisioned buckets fall back immediately)
   try {
     const storageRef = ref(storage, `${folder}/${user.uid}/${fileName}`);
-    await uploadBytes(storageRef, file, { contentType: file.type });
-    return await getDownloadURL(storageRef);
+    await withTimeout(uploadBytes(storageRef, uploadBlob, { contentType }), 4500, 'Storage upload');
+    return await withTimeout(getDownloadURL(storageRef), 3000, 'Storage URL');
   } catch {
     const idToken = await user.getIdToken();
     const formData = new FormData();
-    formData.append('file', file);
+    const uploadFile = new File([uploadBlob], fileName, { type: contentType });
+    formData.append('file', uploadFile);
 
     const resp = await fetch('/api/upload', {
       method: 'POST',
