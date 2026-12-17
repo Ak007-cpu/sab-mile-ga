@@ -188,13 +188,35 @@ export function formatTimeAgo(timestamp: unknown, fallbackLabel?: string): strin
   if (fallbackLabel) return fallbackLabel;
   if (!timestamp) return 'Just now';
   let date: Date | null = null;
-  if (timestamp instanceof Date) {
-    date = timestamp;
-  } else if (typeof timestamp === 'object' && timestamp !== null && 'toDate' in timestamp) {
-    const fn = (timestamp as { toDate?: () => Date }).toDate;
-    if (typeof fn === 'function') date = fn();
-  } else if (typeof timestamp === 'number') {
-    date = new Date(timestamp);
+  try {
+    if (timestamp instanceof Date) {
+      date = timestamp;
+    } else if (
+      typeof timestamp === 'object' &&
+      timestamp !== null &&
+      typeof (timestamp as { toMillis?: unknown }).toMillis === 'function'
+    ) {
+      date = new Date((timestamp as { toMillis: () => number }).toMillis());
+    } else if (
+      typeof timestamp === 'object' &&
+      timestamp !== null &&
+      typeof (timestamp as { toDate?: unknown }).toDate === 'function'
+    ) {
+      date = (timestamp as { toDate: () => Date }).toDate();
+    } else if (
+      typeof timestamp === 'object' &&
+      timestamp !== null &&
+      typeof (timestamp as { seconds?: unknown }).seconds === 'number'
+    ) {
+      date = new Date((timestamp as { seconds: number }).seconds * 1000);
+    } else if (typeof timestamp === 'number') {
+      date = new Date(timestamp);
+    } else if (typeof timestamp === 'string') {
+      const parsed = new Date(timestamp);
+      if (!Number.isNaN(parsed.getTime())) date = parsed;
+    }
+  } catch {
+    return 'Recently';
   }
   if (!date || Number.isNaN(date.getTime())) return 'Recently';
   const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
