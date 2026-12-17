@@ -42,15 +42,18 @@ async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; contentT
 
   // Try resizing/compressing large images or normalizing mobile formats to crisp JPEG
   if (typeof document !== 'undefined' && (file.size > 1.2 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(mime))) {
+    const objectUrl = URL.createObjectURL(file);
     try {
-      const objectUrl = URL.createObjectURL(file);
-      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-        const el = new Image();
-        el.onload = () => resolve(el);
-        el.onerror = () => reject(new Error('Image decode failed'));
-        el.src = objectUrl;
-      });
-      URL.revokeObjectURL(objectUrl);
+      const img = await withTimeout(
+        new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Image decode failed'));
+          el.src = objectUrl;
+        }),
+        5000,
+        'Image decode'
+      );
 
       const maxDim = 1600;
       let { width, height } = img;
@@ -75,6 +78,8 @@ async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; contentT
       }
     } catch {
       // Fall through to raw upload if canvas decode is unsupported
+    } finally {
+      URL.revokeObjectURL(objectUrl);
     }
   }
 
@@ -148,13 +153,26 @@ export async function uploadMarketplaceMedia(
     const uploadFile = new File([uploadBlob], fileName, { type: contentType });
     formData.append('file', uploadFile);
 
-    const resp = await fetch('/api/upload', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: formData,
-    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 25000) : null;
+    let resp: Response;
+    try {
+      resp = await fetch('/api/upload', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: formData,
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new Error('Upload timed out. Please try a smaller photo or check your connection.');
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
 
     if (!resp.ok) {
       const payload = (await resp.json().catch(() => ({}))) as { error?: string };

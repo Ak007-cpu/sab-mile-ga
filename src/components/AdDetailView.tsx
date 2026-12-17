@@ -111,7 +111,10 @@ export function AdDetailView() {
   }
 
   const isFav = favoriteIds.includes(ad.id);
-  const cleanDigits = ad.contactPhone.replace(/[^0-9]/g, '');
+  const safeImages = Array.isArray(ad.images) ? ad.images.filter(Boolean) : [];
+  const safePhone = ad.contactPhone || '';
+  const safeOwnerName = ad.ownerName || 'SAB MILE GA Seller';
+  const cleanDigits = safePhone.replace(/[^0-9]/g, '');
   const waNumber = cleanDigits.startsWith('0') ? `92${cleanDigits.slice(1)}` : cleanDigits;
   const waHref = `https://wa.me/${waNumber}?text=${encodeURIComponent(
     `Assalam-o-Alaikum, I saw your listing "${ad.title}" on SAB MILE GA for ${formatPKR(ad.price)}. Is it still available?`
@@ -190,17 +193,23 @@ export function AdDetailView() {
         <div className="lg:col-span-8 space-y-6">
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
             <div className="relative aspect-[16/10] bg-slate-100">
-              <img
-                src={ad.images[activePhotoIdx] || ad.images[0]}
-                alt={`${ad.title} — photo ${activePhotoIdx + 1}`}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-contain bg-slate-900/5"
-              />
-              {ad.images.length > 1 && (
+              {safeImages.length > 0 ? (
+                <img
+                  src={safeImages[activePhotoIdx] || safeImages[0]}
+                  alt={`${ad.title} — photo ${activePhotoIdx + 1}`}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain bg-slate-900/5"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-sm text-slate-500">
+                  No photo available
+                </div>
+              )}
+              {safeImages.length > 1 && (
                 <>
                   <button
                     type="button"
-                    onClick={() => setActivePhotoIdx((i) => (i - 1 + ad.images.length) % ad.images.length)}
+                    onClick={() => setActivePhotoIdx((i) => (i - 1 + safeImages.length) % safeImages.length)}
                     aria-label="Previous photo"
                     className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 border border-slate-200 flex items-center justify-center text-slate-800 hover:bg-white"
                   >
@@ -208,7 +217,7 @@ export function AdDetailView() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActivePhotoIdx((i) => (i + 1) % ad.images.length)}
+                    onClick={() => setActivePhotoIdx((i) => (i + 1) % safeImages.length)}
                     aria-label="Next photo"
                     className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 border border-slate-200 flex items-center justify-center text-slate-800 hover:bg-white"
                   >
@@ -218,9 +227,9 @@ export function AdDetailView() {
               )}
             </div>
 
-            {ad.images.length > 1 && (
+            {safeImages.length > 1 && (
               <div className="flex items-center gap-2 p-3 border-t border-slate-100 overflow-x-auto">
-                {ad.images.map((img, idx) => (
+                {safeImages.map((img, idx) => (
                   <button
                     key={`${img}_${idx}`}
                     type="button"
@@ -305,17 +314,17 @@ export function AdDetailView() {
                 {ad.ownerPhoto ? (
                   <img
                     src={ad.ownerPhoto}
-                    alt={ad.ownerName}
+                    alt={safeOwnerName}
                     referrerPolicy="no-referrer"
                     className="w-11 h-11 rounded-full object-cover border border-slate-200"
                   />
                 ) : (
                   <div className="w-11 h-11 rounded-full bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center">
-                    {ad.ownerName.charAt(0).toUpperCase()}
+                    {safeOwnerName.charAt(0).toUpperCase()}
                   </div>
                 )}
                 <div>
-                  <p className="text-sm font-semibold text-slate-900">{ad.ownerName}</p>
+                  <p className="text-sm font-semibold text-slate-900">{safeOwnerName}</p>
                   <p className="text-xs text-slate-500 flex items-center gap-1">
                     <UserCheck className="w-3.5 h-3.5 text-emerald-700" />
                     <span>Registered Member</span>
@@ -326,24 +335,28 @@ export function AdDetailView() {
 
             {/* Primary Seller Contact Actions */}
             <div className="space-y-2.5 pt-2">
-              <a
-                href={`tel:${ad.contactPhone}`}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
-              >
-                <Phone className="w-4 h-4" />
-                <span>
-                  {t('callSeller')} ({ad.contactPhone})
-                </span>
-              </a>
+              {safePhone && (
+                <a
+                  href={`tel:${safePhone}`}
+                  className="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Phone className="w-4 h-4" />
+                  <span>
+                    {t('callSeller')} ({safePhone})
+                  </span>
+                </a>
+              )}
 
-              <a
-                href={waHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
-              >
-                <span>{t('whatsappSeller')}</span>
-              </a>
+              {cleanDigits && (
+                <a
+                  href={waHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <span>{t('whatsappSeller')}</span>
+                </a>
+              )}
 
               <button
                 type="button"
@@ -357,7 +370,7 @@ export function AdDetailView() {
             </div>
 
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-400">Ad ID: {ad.id.slice(0, 14)}</span>
+              <span className="text-slate-400">Ad ID: {(ad.id || '').slice(0, 14)}</span>
               <button
                 type="button"
                 onClick={() => {

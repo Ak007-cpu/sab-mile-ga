@@ -71,11 +71,11 @@ export function Footer() {
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3">Support</h3>
             <p className="flex items-center gap-2">
               <Mail className="w-3.5 h-3.5 text-emerald-700" />
-              <span>{siteSettings.supportEmail || 'support@sabmilega.pk'}</span>
+              <span>{siteSettings.supportEmail || 'imran007khi@gmail.com'}</span>
             </p>
             <p className="flex items-center gap-2">
               <Phone className="w-3.5 h-3.5 text-emerald-700" />
-              <span>{siteSettings.supportPhone || '+92 300 000 0000'}</span>
+              <span>{siteSettings.supportPhone || '03312268497'}</span>
             </p>
             <p className="flex items-center gap-2">
               <MapPin className="w-3.5 h-3.5 text-emerald-700" />
@@ -152,8 +152,8 @@ export function StaticInfoView({ page }: { page: 'about' | 'contact' | 'privacy'
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12 space-y-6">
         <h1 className="text-3xl font-bold text-slate-900">Contact Support</h1>
         <p className="text-sm text-slate-600">
-          Reach our moderation and support team at {siteSettings.supportEmail || 'support@sabmilega.pk'} or{' '}
-          {siteSettings.supportPhone || '+92 300 000 0000'}.
+          Reach our moderation and support team at {siteSettings.supportEmail || 'imran007khi@gmail.com'} or{' '}
+          {siteSettings.supportPhone || '03312268497'}.
         </p>
 
         {sent ? (

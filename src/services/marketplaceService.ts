@@ -48,6 +48,53 @@ function clampStr(value: string | undefined, max: number): string {
   return (value ?? '').trim().slice(0, max);
 }
 
+function normalizeAd(raw: Partial<Advertisement>, fallbackId: string): Advertisement {
+  return {
+    id: raw.id || fallbackId,
+    ownerId: raw.ownerId || '',
+    ownerName: raw.ownerName || 'SAB MILE GA Seller',
+    ownerPhoto: raw.ownerPhoto,
+    title: raw.title || 'Untitled Advertisement',
+    description: raw.description || '',
+    categoryId: raw.categoryId || 'other-products',
+    categoryName: raw.categoryName || 'Other Products',
+    subcategory: raw.subcategory || 'General',
+    price: typeof raw.price === 'number' && Number.isFinite(raw.price) ? raw.price : 0,
+    negotiable: Boolean(raw.negotiable),
+    condition: raw.condition === 'New' ? 'New' : 'Used',
+    city: raw.city || 'Pakistan',
+    area: raw.area || 'Main City',
+    contactPhone: raw.contactPhone || '',
+    images: Array.isArray(raw.images) ? raw.images.filter((u): u is string => typeof u === 'string' && u.length > 0) : [],
+    videoUrl: raw.videoUrl,
+    status: raw.status === 'approved' || raw.status === 'rejected' || raw.status === 'sold' ? raw.status : 'pending',
+    featured: Boolean(raw.featured),
+    rejectionReason: raw.rejectionReason,
+    viewsCount: typeof raw.viewsCount === 'number' ? raw.viewsCount : 0,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+    isSample: raw.isSample,
+    sampleDateLabel: raw.sampleDateLabel,
+  };
+}
+
+function normalizeCategory(raw: Partial<Category>, fallbackId: string): Category {
+  const name = raw.name || 'Category';
+  return {
+    id: raw.id || fallbackId,
+    name,
+    nameUr: raw.nameUr || name,
+    iconName: raw.iconName || 'Package',
+    subcategories: Array.isArray(raw.subcategories)
+      ? raw.subcategories.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      : [],
+    order: typeof raw.order === 'number' && Number.isFinite(raw.order) ? raw.order : 99,
+    isActive: raw.isActive !== false,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+  };
+}
+
 // --- User Profile & Admin Verification ---
 
 const inFlightProfileSync = new Map<string, Promise<UserPublic>>();
@@ -89,11 +136,11 @@ export async function syncUserProfileOnLogin(
           updatedAt: serverTimestamp(),
         });
       } else {
-        const existingData = snap.data() as UserPublic;
+        const existingData = snap.data() as Partial<UserPublic>;
         const updates: Record<string, unknown> = {
           updatedAt: serverTimestamp(),
         };
-        if (extra?.displayName) updates.displayName = resolvedName;
+        if (extra?.displayName || !existingData.displayName) updates.displayName = resolvedName;
         if (user.photoURL && !existingData.photoURL) {
           updates.photoURL = clampStr(user.photoURL, FIELD_LIMITS.URL_MAX);
         }
@@ -131,7 +178,22 @@ export async function syncUserProfileOnLogin(
 
     try {
       const latest = await getDoc(doc(db, 'users', user.uid));
-      return latest.data() as UserPublic;
+      const raw = latest.exists() ? (latest.data() as Partial<UserPublic>) : {};
+      return {
+        uid: raw.uid || user.uid,
+        displayName: raw.displayName || resolvedName,
+        status: raw.status === 'suspended' ? 'suspended' : 'active',
+        adsCount: typeof raw.adsCount === 'number' ? raw.adsCount : 0,
+        ...(raw.photoURL
+          ? { photoURL: raw.photoURL }
+          : user.photoURL
+          ? { photoURL: clampStr(user.photoURL, FIELD_LIMITS.URL_MAX) }
+          : {}),
+        ...(raw.city ? { city: raw.city } : {}),
+        ...(raw.area ? { area: raw.area } : {}),
+        createdAt: raw.createdAt,
+        updatedAt: raw.updatedAt,
+      };
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, userPath);
     }
@@ -207,7 +269,7 @@ export function subscribeApprovedAds(
   return onSnapshot(
     q,
     (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as Advertisement);
+      const list = snapshot.docs.map((d) => normalizeAd(d.data() as Partial<Advertisement>, d.id));
       onData(list);
     },
     (error) => {
@@ -230,7 +292,7 @@ export function subscribeUserAds(
   return onSnapshot(
     q,
     (snapshot) => {
-      const list = snapshot.docs.map((d) => d.data() as Advertisement);
+      const list = snapshot.docs.map((d) => normalizeAd(d.data() as Partial<Advertisement>, d.id));
       onData(list);
     },
     (error) => {
@@ -276,21 +338,36 @@ export async function createAdvertisement(
     throw new Error('Please upload at least 1 product photo.');
   }
 
-  const cleanImages = input.images.slice(0, FIELD_LIMITS.AD_IMAGES_MAX).map((u) => clampStr(u, FIELD_LIMITS.URL_MAX));
+  const cleanImages = input.images
+    .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+    .slice(0, FIELD_LIMITS.AD_IMAGES_MAX)
+    .map((u) => clampStr(u, FIELD_LIMITS.URL_MAX));
+  if (!cleanImages.length) {
+    throw new Error('Please upload at least 1 product photo.');
+  }
+
+  const rawCategoryId = clampStr(input.categoryId, 64);
+  const safeCategoryId = FIELD_LIMITS.ID_REGEX.test(rawCategoryId) ? rawCategoryId : 'other-products';
+  const safeCategoryName = clampStr(input.categoryName, 80);
+  const safeSubcategory = clampStr(input.subcategory, 80);
+  const safeCity = clampStr(input.city, FIELD_LIMITS.CITY_MAX);
+  const safeArea = clampStr(input.area, FIELD_LIMITS.AREA_MAX);
+  const safeOwnerName = clampStr(owner.displayName, FIELD_LIMITS.DISPLAY_NAME_MAX) || 'SAB MILE GA Member';
+
   const payload: Record<string, unknown> = {
     id: adId,
     ownerId: owner.uid,
-    ownerName: clampStr(owner.displayName, FIELD_LIMITS.DISPLAY_NAME_MAX),
+    ownerName: safeOwnerName,
     title,
     description,
-    categoryId: clampStr(input.categoryId, 64),
-    categoryName: clampStr(input.categoryName, 80),
-    subcategory: clampStr(input.subcategory, 80),
+    categoryId: safeCategoryId,
+    categoryName: safeCategoryName.length >= 2 ? safeCategoryName : 'Other Products',
+    subcategory: safeSubcategory.length >= 1 ? safeSubcategory : 'General',
     price: Math.max(0, Math.min(FIELD_LIMITS.AD_PRICE_MAX, Number(input.price) || 0)),
     negotiable: Boolean(input.negotiable),
-    condition: input.condition,
-    city: clampStr(input.city, FIELD_LIMITS.CITY_MAX),
-    area: clampStr(input.area, FIELD_LIMITS.AREA_MAX),
+    condition: input.condition === 'New' ? 'New' : 'Used',
+    city: safeCity.length >= 2 ? safeCity : 'Karachi',
+    area: safeArea.length >= 2 ? safeArea : 'Main City',
     contactPhone: clampStr(input.contactPhone, FIELD_LIMITS.PHONE_MAX),
     images: cleanImages,
     status: 'pending',
@@ -300,12 +377,12 @@ export async function createAdvertisement(
     updatedAt: serverTimestamp(),
   };
 
-  if (owner.photoURL) payload.ownerPhoto = clampStr(owner.photoURL, FIELD_LIMITS.URL_MAX);
+  if (owner.photoURL?.trim()) payload.ownerPhoto = clampStr(owner.photoURL, FIELD_LIMITS.URL_MAX);
   if (input.videoUrl?.trim()) payload.videoUrl = clampStr(input.videoUrl, FIELD_LIMITS.URL_MAX);
 
   try {
     await setDoc(doc(db, 'ads', adId), payload);
-    await logActivity(owner.uid, owner.displayName, 'ad_submitted', 'ad', adId, `Submitted ad "${title}" for approval`);
+    await logActivity(owner.uid, safeOwnerName, 'ad_submitted', 'ad', adId, `Submitted ad "${title}" for approval`);
     return payload as unknown as Advertisement;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -597,7 +674,9 @@ export function subscribeCategories(onData: (cats: Category[]) => void): Unsubsc
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((d) => d.data() as Category).sort((a, b) => a.order - b.order);
+      const list = snap.docs
+        .map((d) => normalizeCategory(d.data() as Partial<Category>, d.id))
+        .sort((a, b) => a.order - b.order);
       onData(list);
     },
     () => {
@@ -655,7 +734,7 @@ export function subscribeAllAdsAdmin(
   return onSnapshot(
     q,
     (snap) => {
-      onData(snap.docs.map((d) => d.data() as Advertisement));
+      onData(snap.docs.map((d) => normalizeAd(d.data() as Partial<Advertisement>, d.id)));
     },
     (error) => {
       try {
@@ -762,7 +841,11 @@ export async function adminSetUserStatus(
 export function subscribeAllCategoriesAdmin(onData: (cats: Category[]) => void): Unsubscribe {
   const q = query(collection(db, 'categories'), limit(100));
   return onSnapshot(q, (snap) => {
-    onData(snap.docs.map((d) => d.data() as Category).sort((a, b) => a.order - b.order));
+    onData(
+      snap.docs
+        .map((d) => normalizeCategory(d.data() as Partial<Category>, d.id))
+        .sort((a, b) => a.order - b.order)
+    );
   });
 }
 

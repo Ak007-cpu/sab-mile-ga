@@ -119,7 +119,7 @@ export function UserDashboardView() {
           <p className="text-sm text-slate-600">Sign in to manage your advertisements, saved listings, and profile.</p>
           <button
             type="button"
-            onClick={openAuthModal}
+            onClick={() => openAuthModal('dashboard')}
             className="px-6 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold"
           >
             Sign In / Register
@@ -217,11 +217,11 @@ export function UserDashboardView() {
             />
           ) : (
             <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-800 font-bold text-lg flex items-center justify-center">
-              {userProfile.displayName.charAt(0).toUpperCase()}
+              {(userProfile.displayName || 'U').charAt(0).toUpperCase()}
             </div>
           )}
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{userProfile.displayName}</h1>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{userProfile.displayName || 'SAB MILE GA Member'}</h1>
             <p className="text-xs text-slate-500">
               {userPrivate?.email || userPrivate?.phone || 'Registered Member'} · Status:{' '}
               <span className={userProfile.status === 'suspended' ? 'text-rose-700 font-semibold' : 'text-emerald-700 font-semibold'}>
@@ -360,8 +360,8 @@ export function UserDashboardView() {
                         />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2 mb-1">
-                            <span className={`px-2 py-0.5 text-[11px] font-semibold border rounded-md ${statusTone(ad.status)}`}>
-                              {ad.status.toUpperCase()}
+                            <span className={`px-2 py-0.5 text-[11px] font-semibold border rounded-md ${statusTone(ad.status || 'pending')}`}>
+                              {(ad.status || 'pending').toUpperCase()}
                             </span>
                             <span className="text-xs text-slate-500">
                               {ad.categoryName} · {formatTimeAgo(ad.createdAt)}
@@ -470,7 +470,7 @@ export function UserDashboardView() {
                   <img src={photoURL} alt="Profile" className="w-16 h-16 rounded-full object-cover border border-slate-200" />
                 ) : (
                   <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xl flex items-center justify-center">
-                    {displayName.charAt(0).toUpperCase() || 'U'}
+                    {(displayName || 'U').charAt(0).toUpperCase() || 'U'}
                   </div>
                 )}
                 <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
@@ -478,7 +478,7 @@ export function UserDashboardView() {
                   <span>{uploadingAvatar ? 'Uploading...' : 'Change Photo'}</span>
                   <input
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/*"
                     disabled={uploadingAvatar}
                     onChange={handleAvatarUpload}
                     className="sr-only"

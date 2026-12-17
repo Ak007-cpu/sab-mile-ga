@@ -98,7 +98,7 @@ interface AppContextValue {
   favoriteIds: string[];
   toggleFavorite: (adId: string) => Promise<void>;
   authModalOpen: boolean;
-  openAuthModal: () => void;
+  openAuthModal: (redirectAfterLogin?: PageView) => void;
   closeAuthModal: () => void;
   handleLogout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -106,6 +106,15 @@ interface AppContextValue {
   notify: (message: string, tone?: 'success' | 'error' | 'info') => void;
   dismissToast: (id: string) => void;
 }
+
+const DEFAULT_SITE_SETTINGS: WebsiteSettings = {
+  siteName: 'SAB MILE GA',
+  announcementText: 'Post your classified advertisement for free across Pakistan — reviewed promptly by our moderation team.',
+  announcementTextUr: 'پاکستان بھر میں اپنا مفت اشتہار پوسٹ کریں — تصدیق کے بعد فوراً شائع ہوگا۔',
+  showAnnouncement: true,
+  supportEmail: 'imran007khi@gmail.com',
+  supportPhone: '03312268497',
+};
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -160,17 +169,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [firestoreCategories, setFirestoreCategories] = useState<Category[]>([]);
   const [firestoreBanners, setFirestoreBanners] = useState<Banner[]>([]);
-  const [siteSettings, setSiteSettings] = useState<WebsiteSettings>({
-    siteName: 'SAB MILE GA',
-    announcementText: 'Post your classified advertisement for free across Pakistan — reviewed promptly by our moderation team.',
-    announcementTextUr: 'پاکستان بھر میں اپنا مفت اشتہار پوسٹ کریں — تصدیق کے بعد فوراً شائع ہوگا۔',
-    showAnnouncement: true,
-    supportEmail: 'support@sabmilega.pk',
-    supportPhone: '+92 300 000 0000',
-  });
+  const [siteSettings, setSiteSettings] = useState<WebsiteSettings>(DEFAULT_SITE_SETTINGS);
   const [liveAds, setLiveAds] = useState<Advertisement[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [postLoginView, setPostLoginView] = useState<PageView | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const notify = useCallback((message: string, tone: 'success' | 'error' | 'info' = 'info') => {
@@ -212,14 +215,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const profile = await syncUserProfileOnLogin(user);
       setUserProfile(profile);
+    } catch (err) {
+      console.error('Failed to sync user profile:', err);
+    }
+    try {
       const [priv, adminFlag] = await Promise.all([
-        getUserPrivateInfo(user.uid),
-        checkIsAdmin(user),
+        getUserPrivateInfo(user.uid).catch(() => null),
+        checkIsAdmin(user).catch(() => false),
       ]);
       setUserPrivate(priv);
       setIsAdmin(adminFlag);
     } catch (err) {
-      console.error('Failed to sync user details:', err);
+      console.error('Failed to load user details:', err);
     }
   }, []);
 
@@ -253,7 +260,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     );
     const unsubCats = subscribeCategories((cats) => setFirestoreCategories(cats));
     const unsubBanners = subscribeBanners((banners) => setFirestoreBanners(banners));
-    const unsubSettings = subscribeWebsiteSettings((s) => setSiteSettings(s));
+    const unsubSettings = subscribeWebsiteSettings((s) => setSiteSettings({ ...DEFAULT_SITE_SETTINGS, ...s }));
     return () => {
       unsubAds();
       unsubCats();
@@ -350,12 +357,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       else if (nextView === 'terms') targetUrl = '/terms';
 
       if (window.location.pathname !== targetUrl) {
-        window.history.pushState({}, '', targetUrl);
+        try {
+          window.history.pushState({}, '', targetUrl);
+        } catch {
+          // ignore history restriction
+        }
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     []
   );
+
+  useEffect(() => {
+    if (firebaseUser && postLoginView) {
+      const target = postLoginView;
+      setPostLoginView(null);
+      navigate(target);
+    }
+  }, [firebaseUser, postLoginView, navigate]);
 
   const toggleFavorite = useCallback(
     async (adId: string) => {
@@ -411,8 +430,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     favoriteIds,
     toggleFavorite,
     authModalOpen,
-    openAuthModal: () => setAuthModalOpen(true),
-    closeAuthModal: () => setAuthModalOpen(false),
+    openAuthModal: (redirectAfterLogin?: PageView) => {
+      if (typeof redirectAfterLogin === 'string') setPostLoginView(redirectAfterLogin);
+      setAuthModalOpen(true);
+    },
+    closeAuthModal: () => {
+      setAuthModalOpen(false);
+    },
     handleLogout,
     refreshProfile,
     toasts,

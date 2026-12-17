@@ -44,7 +44,7 @@ export function HomeView() {
 
   const locationAds = useMemo(() => {
     const targetCity = selectedCity || 'Lahore';
-    const matching = visiblePool.filter((ad) => ad.city.toLowerCase() === targetCity.toLowerCase());
+    const matching = visiblePool.filter((ad) => (ad.city || '').toLowerCase() === targetCity.toLowerCase());
     return matching.length > 0 ? matching.slice(0, 6) : visiblePool.slice(0, 6);
   }, [visiblePool, selectedCity]);
 
@@ -276,7 +276,9 @@ export function HomeView() {
                 <p className={`text-sm font-semibold text-slate-900 truncate ${lang === 'ur' ? 'font-urdu' : ''}`}>
                   {lang === 'ur' ? cat.nameUr : cat.name}
                 </p>
-                <p className="text-xs text-slate-500 truncate">{cat.subcategories.length} subcategories</p>
+                <p className="text-xs text-slate-500 truncate">
+                  {Array.isArray(cat.subcategories) ? cat.subcategories.length : 0} subcategories
+                </p>
               </div>
             </button>
           ))}
@@ -386,7 +388,7 @@ export function HomeView() {
 
       {/* Android App APK Download Banner (Controlled by Admin) */}
       {siteSettings.apkEnabled &&
-        siteSettings.apkUrl &&
+        typeof siteSettings.apkUrl === 'string' &&
         (siteSettings.apkUrl.startsWith('/api/apk/download/') || siteSettings.apkUrl.startsWith('https://')) && (
           <section className="max-w-7xl mx-auto px-4 sm:px-6">
             <div className="bg-emerald-950 text-white rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">

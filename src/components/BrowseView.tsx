@@ -32,8 +32,8 @@ export function BrowseView() {
       }
       if (filters.categoryId && ad.categoryId !== filters.categoryId) return false;
       if (filters.subcategory && ad.subcategory !== filters.subcategory) return false;
-      if (filters.city && ad.city.toLowerCase() !== filters.city.toLowerCase()) return false;
-      if (filters.area && ad.area.toLowerCase() !== filters.area.toLowerCase()) return false;
+      if (filters.city && (ad.city || '').toLowerCase() !== filters.city.toLowerCase()) return false;
+      if (filters.area && (ad.area || '').toLowerCase() !== filters.area.toLowerCase()) return false;
       if (minP !== null && Number.isFinite(minP) && ad.price < minP) return false;
       if (maxP !== null && Number.isFinite(maxP) && ad.price > maxP) return false;
       if (filters.condition !== 'All' && ad.condition !== filters.condition) return false;
@@ -150,7 +150,7 @@ export function BrowseView() {
             </div>
 
             {/* Subcategory */}
-            {selectedCategoryObj && selectedCategoryObj.subcategories.length > 0 && (
+            {selectedCategoryObj && Array.isArray(selectedCategoryObj.subcategories) && selectedCategoryObj.subcategories.length > 0 && (
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">{t('subcategoryLabel')}</label>
                 <select

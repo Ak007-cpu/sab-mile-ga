@@ -60,7 +60,7 @@ export function MessagesView() {
           <p className="text-sm text-slate-600">Sign in to view and reply to buyer and seller inquiries.</p>
           <button
             type="button"
-            onClick={openAuthModal}
+            onClick={() => openAuthModal('messages')}
             className="px-6 py-2.5 rounded-xl bg-emerald-700 text-white text-sm font-semibold"
           >
             Sign In

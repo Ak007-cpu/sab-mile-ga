@@ -117,8 +117,8 @@ export function AdminDashboardView() {
   const [announcementText, setAnnouncementText] = useState(siteSettings.announcementText || '');
   const [announcementTextUr, setAnnouncementTextUr] = useState(siteSettings.announcementTextUr || '');
   const [showAnnouncement, setShowAnnouncement] = useState(siteSettings.showAnnouncement);
-  const [supportEmail, setSupportEmail] = useState(siteSettings.supportEmail || 'support@sabmilega.pk');
-  const [supportPhone, setSupportPhone] = useState(siteSettings.supportPhone || '+92 300 000 0000');
+  const [supportEmail, setSupportEmail] = useState(siteSettings.supportEmail || 'imran007khi@gmail.com');
+  const [supportPhone, setSupportPhone] = useState(siteSettings.supportPhone || '03312268497');
 
   // Android APK Management Form
   const [apkEnabled, setApkEnabled] = useState(Boolean(siteSettings.apkEnabled));
@@ -135,8 +135,8 @@ export function AdminDashboardView() {
     setAnnouncementText(siteSettings.announcementText || '');
     setAnnouncementTextUr(siteSettings.announcementTextUr || '');
     setShowAnnouncement(Boolean(siteSettings.showAnnouncement));
-    setSupportEmail(siteSettings.supportEmail || 'support@sabmilega.pk');
-    setSupportPhone(siteSettings.supportPhone || '+92 300 000 0000');
+    setSupportEmail(siteSettings.supportEmail || 'imran007khi@gmail.com');
+    setSupportPhone(siteSettings.supportPhone || '03312268497');
     setApkEnabled(Boolean(siteSettings.apkEnabled));
     setApkUrl(siteSettings.apkUrl || '');
     setApkVersion(siteSettings.apkVersion || 'v1.0.0');
@@ -938,7 +938,7 @@ export function AdminDashboardView() {
                       <td className="py-3 px-4 tabular-nums font-medium">{userAdsCount}</td>
                       <td className="py-3 px-4">
                         <span className={u.status === 'suspended' ? 'text-rose-700 font-bold' : 'text-emerald-700 font-semibold'}>
-                          {u.status.toUpperCase()}
+                          {(u.status || 'active').toUpperCase()}
                         </span>
                         {isAdm && <span className="ml-2 text-slate-800 font-semibold">· Admin</span>}
                       </td>
@@ -1089,7 +1089,9 @@ export function AdminDashboardView() {
                     <p className="font-bold text-slate-900">
                       {c.name} · <span className="font-urdu text-slate-600">{c.nameUr}</span>
                     </p>
-                    <p className="text-slate-500 mt-0.5">{c.subcategories.join(', ')}</p>
+                    <p className="text-slate-500 mt-0.5">
+                      {(Array.isArray(c.subcategories) ? c.subcategories : []).join(', ')}
+                    </p>
                   </div>
                   {adminCats.length > 0 && (
                     <div className="flex items-center gap-2 shrink-0">
@@ -1100,7 +1102,7 @@ export function AdminDashboardView() {
                           setCatName(c.name);
                           setCatNameUr(c.nameUr);
                           setCatIcon(c.iconName);
-                          setCatSubs(c.subcategories.join(', '));
+                          setCatSubs((Array.isArray(c.subcategories) ? c.subcategories : []).join(', '));
                           setCatOrder(String(c.order));
                         }}
                         className="px-2.5 py-1 rounded border border-slate-200 text-slate-700"

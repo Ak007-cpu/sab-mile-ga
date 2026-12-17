@@ -10,7 +10,7 @@ export function Header() {
   const handleNavClick = (target: 'browse' | 'dashboard' | 'messages' | 'admin' | 'home', categoryId?: string) => {
     setMobileMenuOpen(false);
     if ((target === 'dashboard' || target === 'messages') && !firebaseUser) {
-      openAuthModal();
+      openAuthModal(target);
       return;
     }
     navigate(target, categoryId ? { categoryId } : undefined);
@@ -19,7 +19,7 @@ export function Header() {
   const handlePostClick = () => {
     setMobileMenuOpen(false);
     if (!firebaseUser) {
-      openAuthModal();
+      openAuthModal('post-ad');
       return;
     }
     navigate('post-ad');

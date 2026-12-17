@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ImagePlus, Loader2, Trash2, Video } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { PAKISTAN_CITIES } from '../data/categoriesAndCities';
@@ -21,13 +21,13 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
 
   const [title, setTitle] = useState('');
   const [categoryId, setCategoryId] = useState(categories[0]?.id || 'mobiles-tablets');
-  const [subcategory, setSubcategory] = useState(categories[0]?.subcategories[0] || 'Smartphones');
+  const [subcategory, setSubcategory] = useState(categories[0]?.subcategories?.[0] || 'Smartphones');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [negotiable, setNegotiable] = useState(true);
   const [condition, setCondition] = useState<'New' | 'Used'>('Used');
-  const [city, setCity] = useState(PAKISTAN_CITIES[0].name);
-  const [area, setArea] = useState(PAKISTAN_CITIES[0].areas[0]);
+  const [city, setCity] = useState(PAKISTAN_CITIES[0]?.name || 'Karachi');
+  const [area, setArea] = useState(PAKISTAN_CITIES[0]?.areas?.[0] || 'DHA Defence');
   const [contactPhone, setContactPhone] = useState(userPrivate?.phone || '+92');
   const [images, setImages] = useState<string[]>([]);
   const [videoUrl, setVideoUrl] = useState('');
@@ -35,39 +35,51 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const phonePrefilledRef = useRef(false);
 
   useEffect(() => {
-    if (!isEditing && userPrivate?.phone && contactPhone === '+92') {
+    if (!isEditing && !phonePrefilledRef.current && userPrivate?.phone) {
+      phonePrefilledRef.current = true;
       setContactPhone(userPrivate.phone);
     }
-  }, [isEditing, userPrivate?.phone, contactPhone]);
+  }, [isEditing, userPrivate?.phone]);
 
   useEffect(() => {
     if (isEditing && editingAd) {
-      setTitle(editingAd.title);
-      setCategoryId(editingAd.categoryId);
-      setSubcategory(editingAd.subcategory);
-      setDescription(editingAd.description);
-      setPrice(String(editingAd.price));
-      setNegotiable(editingAd.negotiable);
-      setCondition(editingAd.condition);
-      setCity(editingAd.city);
-      setArea(editingAd.area);
-      setContactPhone(editingAd.contactPhone);
-      setImages(editingAd.images || []);
+      setTitle(editingAd.title || '');
+      setCategoryId(editingAd.categoryId || categories[0]?.id || 'mobiles-tablets');
+      setSubcategory(editingAd.subcategory || 'General');
+      setDescription(editingAd.description || '');
+      setPrice(editingAd.price !== undefined ? String(editingAd.price) : '');
+      setNegotiable(Boolean(editingAd.negotiable));
+      setCondition(editingAd.condition === 'New' ? 'New' : 'Used');
+      setCity(editingAd.city || PAKISTAN_CITIES[0]?.name || 'Karachi');
+      setArea(editingAd.area || PAKISTAN_CITIES[0]?.areas?.[0] || 'Main City');
+      setContactPhone(editingAd.contactPhone || '+92');
+      setImages(Array.isArray(editingAd.images) ? editingAd.images : []);
       setVideoUrl(editingAd.videoUrl || '');
     }
-  }, [isEditing, editingAd]);
+  }, [isEditing, editingAd, categories]);
 
   const currentCategory = useMemo(
     () => categories.find((c) => c.id === categoryId) || categories[0],
     [categories, categoryId]
   );
 
+  const currentCategorySubs = useMemo(() => {
+    const list = currentCategory?.subcategories;
+    return Array.isArray(list) && list.length > 0 ? list : ['General'];
+  }, [currentCategory]);
+
   const currentCity = useMemo(
     () => PAKISTAN_CITIES.find((c) => c.name === city) || PAKISTAN_CITIES[0],
     [city]
   );
+
+  const currentCityAreas = useMemo(() => {
+    const list = currentCity?.areas;
+    return Array.isArray(list) && list.length > 0 ? list : ['Main City'];
+  }, [currentCity]);
 
   if (!firebaseUser) {
     return (
@@ -77,7 +89,7 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
           <p className="text-sm text-slate-600">Sign in to post your free advertisement and manage responses from buyers.</p>
           <button
             type="button"
-            onClick={openAuthModal}
+            onClick={() => openAuthModal('post-ad')}
             className="px-6 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold"
           >
             Sign In / Register
@@ -169,9 +181,16 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
     const cleanTitle = title.trim();
     const cleanDesc = description.trim();
     const cleanPhone = contactPhone.trim();
+    const numericPrice = Number(price);
 
     if (cleanTitle.length < FIELD_LIMITS.AD_TITLE_MIN) {
       const msg = 'Advertisement title must be at least 3 characters.';
+      setFormError(msg);
+      notify(msg, 'error');
+      return;
+    }
+    if (!price.trim() || !Number.isFinite(numericPrice) || numericPrice < 0 || numericPrice > FIELD_LIMITS.AD_PRICE_MAX) {
+      const msg = 'Please enter a valid price in PKR (0 or higher).';
       setFormError(msg);
       notify(msg, 'error');
       return;
@@ -209,8 +228,8 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
         description: cleanDesc,
         categoryId: currentCategory?.id || categoryId || 'other-products',
         categoryName: currentCategory?.name || 'Other Products',
-        subcategory: subcategory || currentCategory?.subcategories[0] || 'General',
-        price: Math.max(0, Number(price) || 0),
+        subcategory: subcategory || currentCategorySubs[0] || 'General',
+        price: Math.max(0, Math.round(numericPrice) || 0),
         negotiable,
         condition,
         city,
@@ -253,7 +272,7 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
         <p className="text-sm text-slate-600 mt-1">{t('approvalNote')}</p>
       </div>
 
-      <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
+      <form onSubmit={handleSubmit} noValidate className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
         {/* Title */}
         <div>
           <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t('adTitleLabel')} *</label>
@@ -279,7 +298,7 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
                 const nextId = e.target.value;
                 setCategoryId(nextId);
                 const found = categories.find((c) => c.id === nextId);
-                setSubcategory(found?.subcategories[0] || 'General');
+                setSubcategory(found?.subcategories?.[0] || 'General');
               }}
               className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
             >
@@ -298,7 +317,7 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
               onChange={(e) => setSubcategory(e.target.value)}
               className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
             >
-              {(currentCategory?.subcategories || ['General']).map((sub) => (
+              {currentCategorySubs.map((sub) => (
                 <option key={sub} value={sub}>
                   {sub}
                 </option>
@@ -398,7 +417,7 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
               onChange={(e) => setArea(e.target.value)}
               className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
             >
-              {currentCity.areas.map((a) => (
+              {currentCityAreas.map((a) => (
                 <option key={a} value={a}>
                   {a}
                 </option>

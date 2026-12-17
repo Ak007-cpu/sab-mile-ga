@@ -41,13 +41,28 @@ app.use(express.json({ limit: '1mb' }));
 const ALLOWED_MIME_EXT: Record<string, string> = {
   'image/jpeg': '.jpg',
   'image/jpg': '.jpg',
+  'image/pjpeg': '.jpg',
   'image/png': '.png',
+  'image/x-png': '.png',
   'image/webp': '.webp',
   'image/gif': '.gif',
+  'image/heic': '.heic',
+  'image/heif': '.heif',
+  'image/avif': '.avif',
   'video/mp4': '.mp4',
   'video/webm': '.webm',
   'video/quicktime': '.mov',
 };
+
+const ALLOWED_EXT_FALLBACK = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.avif', '.mp4', '.webm', '.mov']);
+
+function resolveMediaExt(mimetype: string, originalname: string): string | null {
+  const cleanMime = (mimetype || '').toLowerCase();
+  if (ALLOWED_MIME_EXT[cleanMime]) return ALLOWED_MIME_EXT[cleanMime];
+  const ext = path.extname(originalname || '').toLowerCase();
+  if (ALLOWED_EXT_FALLBACK.has(ext)) return ext === '.jpeg' ? '.jpg' : ext;
+  return null;
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -56,7 +71,7 @@ const upload = multer({
     files: 8,
   },
   fileFilter: (_req, file, cb) => {
-    if (ALLOWED_MIME_EXT[file.mimetype]) {
+    if (resolveMediaExt(file.mimetype, file.originalname)) {
       cb(null, true);
     } else {
       cb(new Error('Unsupported file format. Only JPEG, PNG, WebP, GIF, MP4, and WebM are allowed.'));
@@ -188,7 +203,7 @@ app.post('/api/upload', async (req, res) => {
       return;
     }
 
-    const ext = ALLOWED_MIME_EXT[file.mimetype];
+    const ext = resolveMediaExt(file.mimetype, file.originalname);
     if (!ext) {
       res.status(400).json({ error: 'Invalid file type.' });
       return;
