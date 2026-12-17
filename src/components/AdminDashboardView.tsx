@@ -39,6 +39,7 @@ import {
   adminUpdateAdFull,
   adminUpdateReport,
   deleteAdvertisement,
+  getPakistanDateKey,
   grantAdminRole,
   listAdmins,
   logActivity,
@@ -49,6 +50,7 @@ import {
   subscribeAllCategoriesAdmin,
   subscribeAllUsersAdmin,
   subscribeReportsAdmin,
+  subscribeVisitorStatsAdmin,
 } from '../services/marketplaceService';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
@@ -59,6 +61,7 @@ import {
   type Banner,
   type Category,
   type Report,
+  type SiteStat,
   type UserPublic,
 } from '../types/marketplace';
 
@@ -82,6 +85,7 @@ export function AdminDashboardView() {
   const [banners, setBanners] = useState<Banner[]>([]);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
   const [adminsList, setAdminsList] = useState<AdminRole[]>([]);
+  const [visitorStats, setVisitorStats] = useState<SiteStat[]>([]);
 
   // Filters & Modals
   const [adSearch, setAdSearch] = useState('');
@@ -150,6 +154,7 @@ export function AdminDashboardView() {
     const u4 = subscribeReportsAdmin(setReports);
     const u5 = subscribeAllBannersAdmin(setBanners);
     const u6 = subscribeActivityAdmin(setActivityLogs);
+    const u7 = subscribeVisitorStatsAdmin(setVisitorStats);
     listAdmins().then(setAdminsList);
     return () => {
       u1();
@@ -158,8 +163,49 @@ export function AdminDashboardView() {
       u4();
       u5();
       u6();
+      u7();
     };
   }, [authReady, firebaseUser, isAdmin]);
+
+  const visitorMetrics = useMemo(() => {
+    const todayKey = getPakistanDateKey();
+    const statMap = new Map<string, number>();
+    for (const item of visitorStats) {
+      statMap.set(item.id, item.count || 0);
+    }
+
+    const days: Array<{ dateKey: string; label: string; count: number }> = [];
+    const now = new Date();
+    for (let offset = 6; offset >= 0; offset--) {
+      const d = new Date(now.getTime() - offset * 24 * 60 * 60 * 1000);
+      const key = getPakistanDateKey(d);
+      const shortLabel = new Intl.DateTimeFormat('en-PK', {
+        timeZone: 'Asia/Karachi',
+        month: 'short',
+        day: 'numeric',
+      }).format(d);
+      days.push({
+        dateKey: key,
+        label: offset === 0 ? `${shortLabel} (Today)` : shortLabel,
+        count: statMap.get(key) ?? 0,
+      });
+    }
+
+    const totalVisits = statMap.get('total') ?? 0;
+    const todayVisits = statMap.get(todayKey) ?? 0;
+    const last7DaysVisits = days.reduce((sum, day) => sum + day.count, 0);
+    const maxDailyCount = Math.max(1, ...days.map((day) => day.count));
+    const totalAdViews = allAds.reduce((sum, ad) => sum + (ad.viewsCount || 0), 0);
+
+    return {
+      totalVisits,
+      todayVisits,
+      last7DaysVisits,
+      totalAdViews,
+      maxDailyCount,
+      days,
+    };
+  }, [visitorStats, allAds]);
 
   const stats = useMemo(() => {
     return {
@@ -603,6 +649,66 @@ export function AdminDashboardView() {
       {/* TAB: OVERVIEW */}
       {tab === 'overview' && (
         <div className="space-y-8">
+          {/* Visitor Counter & Traffic Summary */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="lg:col-span-5 grid grid-cols-2 gap-3">
+              <div className="bg-emerald-950 text-white rounded-xl p-4">
+                <p className="text-[11px] font-medium text-emerald-200">Total Website Visits</p>
+                <p className="text-3xl font-bold tabular-nums mt-1">
+                  {visitorMetrics.totalVisits.toLocaleString()}
+                </p>
+                <p className="text-[11px] text-emerald-300/80 mt-1">All-time site visits</p>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl p-4">
+                <p className="text-[11px] font-medium text-slate-500">Today&apos;s Visits (PKT)</p>
+                <p className="text-3xl font-bold tabular-nums text-emerald-700 mt-1">
+                  {visitorMetrics.todayVisits.toLocaleString()}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">Unique tab sessions</p>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl p-4">
+                <p className="text-[11px] font-medium text-slate-500">Last 7 Days Visits</p>
+                <p className="text-2xl font-bold tabular-nums text-slate-900 mt-1">
+                  {visitorMetrics.last7DaysVisits.toLocaleString()}
+                </p>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl p-4">
+                <p className="text-[11px] font-medium text-slate-500">Total Listing Views</p>
+                <p className="text-2xl font-bold tabular-nums text-slate-900 mt-1">
+                  {visitorMetrics.totalAdViews.toLocaleString()}
+                </p>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-sm font-bold text-slate-900">Daily Visitors (Last 7 Days · PKT)</h2>
+                <span className="text-xs text-slate-500 tabular-nums">
+                  {visitorMetrics.last7DaysVisits.toLocaleString()} total
+                </span>
+              </div>
+              <div className="space-y-2.5">
+                {visitorMetrics.days.map((day) => {
+                  const pct = Math.round((day.count / visitorMetrics.maxDailyCount) * 100);
+                  return (
+                    <div key={day.dateKey} className="grid grid-cols-12 items-center gap-3 text-xs">
+                      <span className="col-span-4 sm:col-span-3 text-slate-600 truncate">{day.label}</span>
+                      <div className="col-span-6 sm:col-span-7 h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-700 rounded-full transition-all duration-300"
+                          style={{ width: `${day.count > 0 ? Math.max(pct, 4) : 0}%` }}
+                        />
+                      </div>
+                      <span className="col-span-2 text-right font-semibold tabular-nums text-slate-900">
+                        {day.count.toLocaleString()}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
             {[
               { label: 'Total Users', val: stats.totalUsers, tone: 'text-slate-900' },

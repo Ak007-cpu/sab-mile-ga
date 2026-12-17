@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   onSnapshot,
   orderBy,
@@ -29,6 +30,7 @@ import {
   type Report,
   type ReportReason,
   type ReportStatus,
+  type SiteStat,
   type UserPrivate,
   type UserPublic,
   type UserStatus,
@@ -927,4 +929,72 @@ export async function revokeAdminRole(uid: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+// --- Visitor Counter Tracking & Admin Analytics ---
+
+export function getPakistanDateKey(date: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Karachi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const year = parts.find((p) => p.type === 'year')?.value || '2026';
+  const month = parts.find((p) => p.type === 'month')?.value || '01';
+  const day = parts.find((p) => p.type === 'day')?.value || '01';
+  return `${year}-${month}-${day}`;
+}
+
+export async function recordSiteVisit(): Promise<void> {
+  const todayKey = getPakistanDateKey();
+  const storageKey = `smg_visit_${todayKey}`;
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage.getItem(storageKey)) {
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(storageKey, '1');
+    }
+  } catch {
+    // Ignore sessionStorage restrictions
+  }
+
+  try {
+    await Promise.all([
+      setDoc(
+        doc(db, 'site_stats', 'total'),
+        {
+          id: 'total',
+          count: increment(1),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      ),
+      setDoc(
+        doc(db, 'site_stats', todayKey),
+        {
+          id: todayKey,
+          count: increment(1),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      ),
+    ]);
+  } catch {
+    // Non-fatal analytics failure
+  }
+}
+
+export function subscribeVisitorStatsAdmin(onData: (stats: SiteStat[]) => void): Unsubscribe {
+  const q = query(collection(db, 'site_stats'), limit(60));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => d.data() as SiteStat));
+    },
+    () => {
+      // Non-fatal listener fallback
+    }
+  );
 }

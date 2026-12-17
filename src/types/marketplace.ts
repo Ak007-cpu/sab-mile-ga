@@ -212,3 +212,9 @@ export interface ActivityLog {
   summary: string;
   createdAt?: unknown;
 }
+
+export interface SiteStat {
+  id: string;
+  count: number;
+  updatedAt?: unknown;
+}

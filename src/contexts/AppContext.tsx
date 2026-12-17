@@ -15,6 +15,7 @@ import { auth, testConnection } from '../lib/firebase';
 import {
   checkIsAdmin,
   getUserPrivateInfo,
+  recordSiteVisit,
   subscribeApprovedAds,
   subscribeBanners,
   subscribeCategories,
@@ -200,9 +201,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [lang]
   );
 
-  // Boot Firestore connectivity check
+  // Boot Firestore connectivity check and record site visit once per session
   useEffect(() => {
     testConnection();
+    recordSiteVisit();
   }, []);
 
   // Auth listener

@@ -626,6 +626,27 @@
         }
       },
       "required": ["id", "actorId", "actorName", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "SiteStat": {
+      "title": "SiteStat",
+      "description": "Aggregated website visitor counters (total and per-day counts).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 20,
+          "pattern": "^(total|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+        },
+        "count": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "count", "updatedAt"]
     }
   },
   "firestore": {
@@ -676,6 +697,10 @@
     "/activity/{activityId}": {
       "schema": { "$ref": "#/entities/ActivityLog" },
       "description": "Recent marketplace user and admin activity logs."
+    },
+    "/site_stats/{statId}": {
+      "schema": { "$ref": "#/entities/SiteStat" },
+      "description": "Visitor traffic counters readable only by admins and incremented atomically by +1 per visit."
     }
   }
 }

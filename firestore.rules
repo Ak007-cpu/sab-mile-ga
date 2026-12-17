@@ -238,6 +238,18 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidStatId(id) {
+      return id is string && id.matches('^(total|[0-9]{4}-[0-9]{2}-[0-9]{2})$');
+    }
+
+    function isValidSiteStat(data) {
+      return data.keys().hasAll(['id', 'count', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'count', 'updatedAt']) &&
+        isValidStatId(data.id) &&
+        data.count is number && data.count >= 1 &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // 1. Public User Profiles (no PII)
@@ -560,6 +572,29 @@ service cloud.firestore {
 
       allow update: if false;
       allow delete: if isValidId(activityId) && isAdmin();
+    }
+
+    // 10. Visitor Traffic Counters (Admin-read only, atomic +1 increments)
+    match /site_stats/{statId} {
+      allow get: if isValidId(statId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(statId) &&
+        isValidStatId(statId) &&
+        isValidSiteStat(incoming()) &&
+        incoming().id == statId &&
+        incoming().count == 1 &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(statId) &&
+        isValidStatId(statId) &&
+        isValidSiteStat(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().count == existing().count + 1 &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']);
+
+      allow delete: if false;
     }
   }
 }

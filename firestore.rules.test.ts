@@ -28,6 +28,7 @@ const requiredCollections = [
   'banners',
   'settings',
   'activity',
+  'site_stats',
 ];
 
 for (const col of requiredCollections) {
