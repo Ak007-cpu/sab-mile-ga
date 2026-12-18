@@ -592,12 +592,129 @@
           "type": "string",
           "maxLength": 60
         },
+        "demoListingsEnabled": {
+          "type": "boolean"
+        },
+        "demoSeeded": {
+          "type": "boolean"
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
         }
       },
       "required": ["siteName", "showAnnouncement", "updatedAt"]
+    },
+    "DemoAdvertisement": {
+      "title": "DemoAdvertisement",
+      "description": "Database-backed showcase demo listing clearly marked as non-verified preview data and isolated from real advertisements.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 4000
+        },
+        "categoryId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoryName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "subcategory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "price": {
+          "type": "number"
+        },
+        "negotiable": {
+          "type": "boolean"
+        },
+        "condition": {
+          "type": "string",
+          "enum": ["New", "Used"]
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "area": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "sellerLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "images": {
+          "type": "array"
+        },
+        "videoUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "details": {
+          "type": "object"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "description",
+        "categoryId",
+        "categoryName",
+        "subcategory",
+        "price",
+        "negotiable",
+        "condition",
+        "city",
+        "area",
+        "sellerLabel",
+        "images",
+        "isActive",
+        "featured",
+        "isDemo",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "ActivityLog": {
       "title": "ActivityLog",
@@ -753,6 +870,10 @@
     "/media/{mediaId}": {
       "schema": { "$ref": "#/entities/MediaAsset" },
       "description": "Persistent compressed marketplace photos served by /api/media/{mediaId}."
+    },
+    "/demo_ads/{demoId}": {
+      "schema": { "$ref": "#/entities/DemoAdvertisement" },
+      "description": "Database-backed Demo Listings isolated from real user advertisements and managed by administrators."
     }
   }
 }

@@ -126,9 +126,34 @@ export interface Advertisement {
   viewsCount: number;
   createdAt?: unknown;
   updatedAt?: unknown;
-  // Client-only flags for sample preview separation
+  // Demo / sample flags
+  isDemo?: boolean;
+  isActive?: boolean;
   isSample?: boolean;
   sampleDateLabel?: string;
+}
+
+export interface DemoAdvertisement {
+  id: string;
+  title: string;
+  description: string;
+  categoryId: string;
+  categoryName: string;
+  subcategory: string;
+  price: number;
+  negotiable: boolean;
+  condition: AdCondition;
+  city: string;
+  area: string;
+  sellerLabel: string;
+  images: string[];
+  videoUrl?: string;
+  details?: AdDetails;
+  isActive: boolean;
+  featured: boolean;
+  isDemo: true;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface Favorite {
@@ -205,6 +230,8 @@ export interface WebsiteSettings {
   apkFileSize?: string;
   apkReleaseNotes?: string;
   apkUpdatedAt?: string;
+  demoListingsEnabled?: boolean;
+  demoSeeded?: boolean;
   updatedAt?: unknown;
 }
 

@@ -14,8 +14,9 @@ import { AdCard } from './AdCard';
 import { CategoryHdLogo } from './BrandLogo';
 
 export function BrowseView() {
-  const { lang, t, categories, liveAds, allVisibleAds, filters, setFilters, resetFilters } = useApp();
+  const { lang, t, categories, siteSettings, liveAds, allVisibleAds, filters, setFilters, resetFilters } = useApp();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const demosGloballyEnabled = siteSettings.demoListingsEnabled !== false;
 
   const selectedCategoryObj = useMemo(
     () => categories.find((c) => c.id === filters.categoryId),
@@ -41,7 +42,7 @@ export function BrowseView() {
   }, [activeSpecProfile]);
 
   const filteredAds = useMemo(() => {
-    const pool = filters.includeSamples ? allVisibleAds : liveAds;
+    const pool = demosGloballyEnabled && filters.includeSamples ? allVisibleAds : liveAds;
     const kw = filters.keyword.trim().toLowerCase();
     const minP = filters.minPrice ? Number(filters.minPrice) : null;
     const maxP = filters.maxPrice ? Number(filters.maxPrice) : null;
@@ -69,22 +70,27 @@ export function BrowseView() {
       return true;
     });
 
-    const sorted = [...matched];
-    if (filters.sort === 'lowest') {
-      sorted.sort((a, b) => a.price - b.price);
-    } else if (filters.sort === 'highest') {
-      sorted.sort((a, b) => b.price - a.price);
-    } else if (filters.sort === 'featured') {
-      sorted.sort((a, b) => Number(b.featured) - Number(a.featured));
-    } else {
-      sorted.sort((a, b) => {
-        const aTime = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
-        const bTime = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
-        return bTime - aTime;
-      });
-    }
+    // Requirement #9: Real user listings must ALWAYS have priority over demo listings
+    const sorted = [...matched].sort((a, b) => {
+      const aDemo = a.isDemo || a.isSample ? 1 : 0;
+      const bDemo = b.isDemo || b.isSample ? 1 : 0;
+      if (aDemo !== bDemo) return aDemo - bDemo;
+
+      if (filters.sort === 'lowest') {
+        return a.price - b.price;
+      }
+      if (filters.sort === 'highest') {
+        return b.price - a.price;
+      }
+      if (filters.sort === 'featured') {
+        return Number(b.featured) - Number(a.featured);
+      }
+      const aTime = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+      const bTime = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+      return bTime - aTime;
+    });
     return sorted;
-  }, [allVisibleAds, liveAds, filters]);
+  }, [allVisibleAds, liveAds, filters, demosGloballyEnabled]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -311,15 +317,17 @@ export function BrowseView() {
                 <span>Featured Ads Only</span>
               </label>
 
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={filters.includeSamples}
-                  onChange={(e) => setFilters({ includeSamples: e.target.checked })}
-                  className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
-                />
-                <span>{t('includeSamples')}</span>
-              </label>
+              {demosGloballyEnabled && (
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={filters.includeSamples}
+                    onChange={(e) => setFilters({ includeSamples: e.target.checked })}
+                    className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                  />
+                  <span>{t('includeSamples')}</span>
+                </label>
+              )}
             </div>
           </div>
         </aside>

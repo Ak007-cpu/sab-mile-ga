@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Flag,
   Heart,
+  Info,
   MapPin,
   MessageSquare,
   Phone,
@@ -16,12 +17,11 @@ import {
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { SPEC_LABELS, type AdDetails } from '../data/categorySpecs';
-import { SAMPLE_ADS } from '../data/sampleAds';
 import { formatPKR, formatTimeAgo } from '../i18n/translations';
 import { db } from '../lib/firebase';
 import { getYouTubeEmbedUrl } from '../lib/videoUtils';
-import { getOrCreateChatThread, submitAdReport } from '../services/marketplaceService';
-import type { Advertisement, ReportReason } from '../types/marketplace';
+import { demoAdToAdvertisement, getOrCreateChatThread, submitAdReport } from '../services/marketplaceService';
+import type { Advertisement, DemoAdvertisement, ReportReason } from '../types/marketplace';
 import { AdCard } from './AdCard';
 
 const REPORT_REASONS: ReportReason[] = [
@@ -43,6 +43,7 @@ export function AdDetailView() {
     favoriteIds,
     toggleFavorite,
     openAuthModal,
+    setFilters,
     navigate,
     notify,
     t,
@@ -66,16 +67,21 @@ export function AdDetailView() {
       return;
     }
     if (!selectedAdId) return;
-    const fromVisible = allVisibleAds.find((item) => item.id === selectedAdId) || SAMPLE_ADS.find((s) => s.id === selectedAdId);
+    const fromVisible = allVisibleAds.find((item) => item.id === selectedAdId);
     if (fromVisible) {
       setAd(fromVisible);
       return;
     }
     setLoading(true);
     getDoc(doc(db, 'ads', selectedAdId))
-      .then((snap) => {
+      .then(async (snap) => {
         if (snap.exists()) {
           setAd(snap.data() as Advertisement);
+          return;
+        }
+        const demoSnap = await getDoc(doc(db, 'demo_ads', selectedAdId));
+        if (demoSnap.exists()) {
+          setAd(demoAdToAdvertisement(demoSnap.data() as Partial<DemoAdvertisement>, demoSnap.id));
         } else {
           setAd(null);
         }
@@ -88,6 +94,7 @@ export function AdDetailView() {
     if (!ad) return [];
     return allVisibleAds
       .filter((item) => item.id !== ad.id && item.categoryId === ad.categoryId)
+      .sort((a, b) => Number(Boolean(a.isDemo || a.isSample)) - Number(Boolean(b.isDemo || b.isSample)))
       .slice(0, 3);
   }, [ad, allVisibleAds]);
 
@@ -115,10 +122,11 @@ export function AdDetailView() {
     );
   }
 
+  const isDemoAd = Boolean(ad.isDemo || ad.isSample);
   const isFav = favoriteIds.includes(ad.id);
   const safeImages = Array.isArray(ad.images) ? ad.images.filter(Boolean) : [];
-  const safePhone = ad.contactPhone || '';
-  const safeOwnerName = ad.ownerName || 'SAB MILE GA Seller';
+  const safePhone = isDemoAd ? '' : ad.contactPhone || '';
+  const safeOwnerName = isDemoAd ? ad.ownerName || 'Demo Showcase Seller' : ad.ownerName || 'SAB MILE GA Seller';
   const cleanDigits = safePhone.replace(/[^0-9]/g, '');
   const waNumber = cleanDigits.startsWith('0') ? `92${cleanDigits.slice(1)}` : cleanDigits;
   const waHref = `https://wa.me/${waNumber}?text=${encodeURIComponent(
@@ -126,13 +134,13 @@ export function AdDetailView() {
   )}`;
 
   const handleStartChat = async () => {
+    if (isDemoAd) {
+      notify('Demo listings are showcase items only and do not represent real sellers.', 'info');
+      return;
+    }
     if (!firebaseUser || !userProfile) {
       openAuthModal();
       notify('Please sign in to chat with the seller.', 'info');
-      return;
-    }
-    if (ad.isSample) {
-      notify('Sample preview listings are read-only demos. Try chatting on a live community ad!', 'info');
       return;
     }
     if (ad.ownerId === firebaseUser.uid) {
@@ -159,8 +167,8 @@ export function AdDetailView() {
       openAuthModal();
       return;
     }
-    if (ad.isSample) {
-      notify('Preview listings cannot be reported.', 'info');
+    if (isDemoAd) {
+      notify('Demo showcase listings cannot be reported.', 'info');
       setReportOpen(false);
       return;
     }
@@ -183,7 +191,7 @@ export function AdDetailView() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-12">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
       <button
         type="button"
         onClick={() => navigate('browse')}
@@ -192,6 +200,31 @@ export function AdDetailView() {
         <ArrowLeft className="w-4 h-4" />
         <span>Back to listings</span>
       </button>
+
+      {isDemoAd && (
+        <div
+          role="status"
+          className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4 text-amber-950"
+        >
+          <div className="flex items-start gap-3">
+            <Info className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-bold">{t('previewNotice')}</p>
+              <p className="text-xs text-amber-900 mt-0.5">{t('demoListingBanner')}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setFilters({ includeSamples: false });
+              navigate('browse');
+            }}
+            className="px-3.5 py-2 rounded-lg bg-amber-900 hover:bg-amber-950 text-white text-xs font-semibold shrink-0"
+          >
+            View Live Verified Ads
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left: HD Gallery & Description */}
@@ -299,11 +332,13 @@ export function AdDetailView() {
               <span aria-hidden="true">·</span>
               <span>{ad.condition}</span>
               <span aria-hidden="true">·</span>
-              <span>Posted {formatTimeAgo(ad.createdAt, ad.sampleDateLabel)}</span>
-              {ad.isSample && (
+              <span>{isDemoAd ? t('previewNotice') : `Posted ${formatTimeAgo(ad.createdAt, ad.sampleDateLabel)}`}</span>
+              {isDemoAd && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-medium text-amber-700">{t('previewNotice')}</span>
+                  <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 font-bold text-amber-900">
+                    {t('previewNotice')}
+                  </span>
                 </>
               )}
             </div>
@@ -367,7 +402,7 @@ export function AdDetailView() {
             <div className="pt-3 border-t border-slate-100">
               <p className="text-xs font-medium text-slate-500 mb-2">{t('sellerProfile')}</p>
               <div className="flex items-center gap-3">
-                {ad.ownerPhoto ? (
+                {!isDemoAd && ad.ownerPhoto ? (
                   <img
                     src={ad.ownerPhoto}
                     alt={safeOwnerName}
@@ -375,84 +410,107 @@ export function AdDetailView() {
                     className="w-11 h-11 rounded-full object-cover border border-slate-200"
                   />
                 ) : (
-                  <div className="w-11 h-11 rounded-full bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center">
+                  <div
+                    className={`w-11 h-11 rounded-full font-bold flex items-center justify-center ${
+                      isDemoAd ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-800'
+                    }`}
+                  >
                     {safeOwnerName.charAt(0).toUpperCase()}
                   </div>
                 )}
                 <div>
                   <p className="text-sm font-semibold text-slate-900">{safeOwnerName}</p>
-                  <p className="text-xs text-slate-500 flex items-center gap-1">
-                    <UserCheck className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>Registered Member</span>
-                  </p>
+                  {isDemoAd ? (
+                    <p className="text-xs text-amber-800 font-medium flex items-center gap-1">
+                      <Info className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                      <span>Demo Listing · Not a verified seller</span>
+                    </p>
+                  ) : (
+                    <p className="text-xs text-slate-500 flex items-center gap-1">
+                      <UserCheck className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Registered Member</span>
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
 
             {/* Primary Seller Contact Actions */}
-            <div className="space-y-2.5 pt-2">
-              {safePhone && (
-                <a
-                  href={`tel:${safePhone}`}
-                  className="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Phone className="w-4 h-4" />
-                  <span>
-                    {t('callSeller')} ({safePhone})
-                  </span>
-                </a>
-              )}
+            {isDemoAd ? (
+              <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200 text-xs text-amber-950 space-y-2">
+                <p className="font-bold">{t('previewNotice')} — Showcase Only</p>
+                <p className="text-amber-900 leading-relaxed">
+                  Contact and purchase options are disabled because this is a sample demonstration listing, not an actual
+                  available product or verified seller.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5 pt-2">
+                {safePhone && (
+                  <a
+                    href={`tel:${safePhone}`}
+                    className="w-full py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Phone className="w-4 h-4" />
+                    <span>
+                      {t('callSeller')} ({safePhone})
+                    </span>
+                  </a>
+                )}
 
-              {cleanDigits && (
-                <a
-                  href={waHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
-                >
-                  <span>{t('whatsappSeller')}</span>
-                </a>
-              )}
+                {cleanDigits && (
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <span>{t('whatsappSeller')}</span>
+                  </a>
+                )}
 
-              {ad.externalUrl && /^https?:\/\//i.test(ad.externalUrl) && (
-                <a
-                  href={ad.externalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-2.5 px-4 rounded-xl border border-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  <span>Visit Partner Website</span>
-                </a>
-              )}
+                {ad.externalUrl && /^https?:\/\//i.test(ad.externalUrl) && (
+                  <a
+                    href={ad.externalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 px-4 rounded-xl border border-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    <span>Visit Partner Website</span>
+                  </a>
+                )}
 
-              <button
-                type="button"
-                disabled={startingChat}
-                onClick={handleStartChat}
-                className="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
-              >
-                <MessageSquare className="w-4 h-4 text-emerald-700" />
-                <span>{startingChat ? 'Opening chat...' : t('chatWithSeller')}</span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  disabled={startingChat}
+                  onClick={handleStartChat}
+                  className="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                >
+                  <MessageSquare className="w-4 h-4 text-emerald-700" />
+                  <span>{startingChat ? 'Opening chat...' : t('chatWithSeller')}</span>
+                </button>
+              </div>
+            )}
 
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
               <span className="text-slate-400">Ad ID: {(ad.id || '').slice(0, 14)}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!firebaseUser) {
-                    openAuthModal();
-                    return;
-                  }
-                  setReportOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 text-slate-600 hover:text-rose-700 font-medium"
-              >
-                <Flag className="w-3.5 h-3.5" />
-                <span>{t('reportAd')}</span>
-              </button>
+              {!isDemoAd && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!firebaseUser) {
+                      openAuthModal();
+                      return;
+                    }
+                    setReportOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 text-slate-600 hover:text-rose-700 font-medium"
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  <span>{t('reportAd')}</span>
+                </button>
+              )}
             </div>
           </div>
 

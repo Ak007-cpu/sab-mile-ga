@@ -14,10 +14,12 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import type { AdDetails } from '../data/categorySpecs';
+import { build100DemoSeeds } from '../data/demoSeedData';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
@@ -29,6 +31,7 @@ import {
   type Category,
   type Chat,
   type ChatMessage,
+  type DemoAdvertisement,
   type Report,
   type ReportReason,
   type ReportStatus,
@@ -1153,4 +1156,442 @@ export function subscribeVisitorStatsAdmin(onData: (stats: SiteStat[]) => void):
       // Non-fatal listener fallback
     }
   );
+}
+
+// --- Database-Backed Demo Listings (/demo_ads) ---
+
+export function demoAdToAdvertisement(raw: Partial<DemoAdvertisement>, fallbackId: string): Advertisement {
+  return {
+    id: raw.id || fallbackId,
+    ownerId: 'demo_showcase',
+    ownerName: raw.sellerLabel || 'Demo Showcase Seller',
+    title: raw.title || 'Demo Product Listing',
+    description: raw.description || '',
+    categoryId: raw.categoryId || 'other-products',
+    categoryName: raw.categoryName || 'Other Products',
+    subcategory: raw.subcategory || 'General',
+    price: typeof raw.price === 'number' && Number.isFinite(raw.price) ? raw.price : 0,
+    negotiable: Boolean(raw.negotiable),
+    condition: raw.condition === 'New' ? 'New' : 'Used',
+    city: raw.city || 'Karachi',
+    area: raw.area || 'Main City',
+    contactPhone: '',
+    images: Array.isArray(raw.images) ? raw.images.filter((u): u is string => typeof u === 'string' && u.length > 0) : [],
+    videoUrl: raw.videoUrl,
+    details: raw.details && typeof raw.details === 'object' ? (raw.details as AdDetails) : undefined,
+    status: 'approved',
+    featured: Boolean(raw.featured),
+    viewsCount: 0,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+    isActive: raw.isActive !== false,
+    isDemo: true,
+    isSample: true,
+    sampleDateLabel: 'Demo Listing',
+  };
+}
+
+export function subscribeActiveDemoAds(
+  onData: (ads: Advertisement[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const path = 'demo_ads';
+  const q = query(collection(db, path), where('isActive', '==', true), limit(120));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs.map((d) => demoAdToAdvertisement(d.data() as Partial<DemoAdvertisement>, d.id));
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) onError(wrapped);
+      }
+    }
+  );
+}
+
+export function subscribeAllDemoAdsAdmin(
+  onData: (ads: DemoAdvertisement[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const path = 'demo_ads';
+  const q = query(collection(db, path), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => {
+        const raw = d.data() as Partial<DemoAdvertisement>;
+        return {
+          id: raw.id || d.id,
+          title: raw.title || 'Demo Listing',
+          description: raw.description || '',
+          categoryId: raw.categoryId || 'other-products',
+          categoryName: raw.categoryName || 'Other Products',
+          subcategory: raw.subcategory || 'General',
+          price: typeof raw.price === 'number' ? raw.price : 0,
+          negotiable: Boolean(raw.negotiable),
+          condition: (raw.condition === 'New' ? 'New' : 'Used') as 'New' | 'Used',
+          city: raw.city || 'Karachi',
+          area: raw.area || 'Main City',
+          sellerLabel: raw.sellerLabel || 'Demo Showcase Seller',
+          images: Array.isArray(raw.images) ? raw.images : [],
+          videoUrl: raw.videoUrl,
+          details: raw.details,
+          isActive: raw.isActive !== false,
+          featured: Boolean(raw.featured),
+          isDemo: true as const,
+          createdAt: raw.createdAt,
+          updatedAt: raw.updatedAt,
+        };
+      });
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) onError(wrapped);
+      }
+    }
+  );
+}
+
+export async function seedDemoListingsInFirestore(
+  adminUid: string,
+  adminName: string,
+  options?: { forceFillMissing?: boolean }
+): Promise<{ created: number; totalExisting: number }> {
+  const forceFillMissing = Boolean(options?.forceFillMissing);
+  const path = 'demo_ads';
+  try {
+    const [settingsSnap, existingSnap] = await Promise.all([
+      getDoc(doc(db, 'settings', 'site')),
+      getDocs(query(collection(db, path), limit(150))),
+    ]);
+
+    const settingsData = settingsSnap.exists() ? (settingsSnap.data() as Partial<WebsiteSettings>) : {};
+    const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+
+    if (!forceFillMissing && (settingsData.demoSeeded === true || existingIds.size > 0)) {
+      return { created: 0, totalExisting: existingIds.size };
+    }
+
+    const templates = build100DemoSeeds();
+    const toCreate = templates.filter((item) => !existingIds.has(item.id));
+
+    const chunkSize = 40;
+    for (let i = 0; i < toCreate.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      const slice = toCreate.slice(i, i + chunkSize);
+      for (const item of slice) {
+        const ref = doc(db, 'demo_ads', item.id);
+        const docPayload: Record<string, unknown> = {
+          id: item.id,
+          title: clampStr(item.title, FIELD_LIMITS.AD_TITLE_MAX),
+          description: clampStr(item.description, FIELD_LIMITS.AD_DESC_MAX),
+          categoryId: item.categoryId,
+          categoryName: clampStr(item.categoryName, 80),
+          subcategory: clampStr(item.subcategory, 80),
+          price: Math.max(0, Math.min(FIELD_LIMITS.AD_PRICE_MAX, Math.round(item.price))),
+          negotiable: Boolean(item.negotiable),
+          condition: item.condition,
+          city: clampStr(item.city, FIELD_LIMITS.CITY_MAX),
+          area: clampStr(item.area, FIELD_LIMITS.AREA_MAX),
+          sellerLabel: clampStr(item.sellerLabel, FIELD_LIMITS.DISPLAY_NAME_MAX),
+          images: item.images.slice(0, FIELD_LIMITS.AD_IMAGES_MAX),
+          isActive: true,
+          featured: Boolean(item.featured),
+          isDemo: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        if (item.details && Object.keys(item.details).length > 0) {
+          docPayload.details = item.details;
+        }
+        batch.set(ref, docPayload);
+      }
+      await batch.commit();
+    }
+
+    await setDoc(
+      doc(db, 'settings', 'site'),
+      {
+        siteName: settingsData.siteName || 'SAB MILE GA',
+        showAnnouncement: settingsData.showAnnouncement !== false,
+        demoSeeded: true,
+        demoListingsEnabled: settingsData.demoListingsEnabled !== false,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    if (toCreate.length > 0) {
+      await logActivity(
+        adminUid,
+        adminName,
+        'demo_ads_seeded',
+        'demo_ads',
+        'batch_100',
+        `Populated ${toCreate.length} Demo Listings in Firestore`
+      );
+    }
+
+    return { created: toCreate.length, totalExisting: existingIds.size + toCreate.length };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function adminCreateDemoAd(
+  adminUid: string,
+  adminName: string,
+  input: {
+    title: string;
+    description: string;
+    categoryId: string;
+    categoryName: string;
+    subcategory: string;
+    price: number;
+    negotiable: boolean;
+    condition: 'New' | 'Used';
+    city: string;
+    area: string;
+    sellerLabel?: string;
+    images: string[];
+    videoUrl?: string;
+    details?: AdDetails;
+    featured?: boolean;
+    isActive?: boolean;
+  }
+): Promise<DemoAdvertisement> {
+  const demoId = makeSafeId('demo');
+  const path = `demo_ads/${demoId}`;
+  const title = clampStr(input.title, FIELD_LIMITS.AD_TITLE_MAX);
+  const description = clampStr(input.description, FIELD_LIMITS.AD_DESC_MAX);
+  if (title.length < FIELD_LIMITS.AD_TITLE_MIN) {
+    throw new Error('Title must be at least 3 characters.');
+  }
+  if (description.length < FIELD_LIMITS.AD_DESC_MIN) {
+    throw new Error('Description must be at least 10 characters.');
+  }
+  const cleanImages = input.images
+    .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+    .slice(0, FIELD_LIMITS.AD_IMAGES_MAX)
+    .map((u) => clampStr(u, FIELD_LIMITS.URL_MAX));
+  if (!cleanImages.length) {
+    throw new Error('Please provide at least 1 product image.');
+  }
+
+  const rawCategoryId = clampStr(input.categoryId, 64);
+  const safeCategoryId = FIELD_LIMITS.ID_REGEX.test(rawCategoryId) ? rawCategoryId : 'other-products';
+
+  const payload: Record<string, unknown> = {
+    id: demoId,
+    title,
+    description,
+    categoryId: safeCategoryId,
+    categoryName: clampStr(input.categoryName, 80) || 'Other Products',
+    subcategory: clampStr(input.subcategory, 80) || 'General',
+    price: Math.max(0, Math.min(FIELD_LIMITS.AD_PRICE_MAX, Math.round(Number(input.price) || 0))),
+    negotiable: Boolean(input.negotiable),
+    condition: input.condition === 'New' ? 'New' : 'Used',
+    city: clampStr(input.city, FIELD_LIMITS.CITY_MAX) || 'Karachi',
+    area: clampStr(input.area, FIELD_LIMITS.AREA_MAX) || 'Main City',
+    sellerLabel: clampStr(input.sellerLabel, FIELD_LIMITS.DISPLAY_NAME_MAX) || 'Demo Showcase Seller',
+    images: cleanImages,
+    isActive: input.isActive !== false,
+    featured: Boolean(input.featured),
+    isDemo: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (input.videoUrl?.trim()) payload.videoUrl = clampStr(input.videoUrl, FIELD_LIMITS.URL_MAX);
+  if (input.details && Object.keys(input.details).length > 0) payload.details = input.details;
+
+  try {
+    await setDoc(doc(db, 'demo_ads', demoId), payload);
+    await logActivity(adminUid, adminName, 'demo_ad_created', 'demo_ads', demoId, `Created demo listing "${title}"`);
+    return payload as unknown as DemoAdvertisement;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function adminUpdateDemoAd(
+  adminUid: string,
+  adminName: string,
+  demoId: string,
+  updates: {
+    title?: string;
+    description?: string;
+    categoryId?: string;
+    categoryName?: string;
+    subcategory?: string;
+    price?: number;
+    negotiable?: boolean;
+    condition?: 'New' | 'Used';
+    city?: string;
+    area?: string;
+    sellerLabel?: string;
+    images?: string[];
+    videoUrl?: string;
+    details?: AdDetails;
+    featured?: boolean;
+    isActive?: boolean;
+  }
+): Promise<void> {
+  const path = `demo_ads/${demoId}`;
+  const cleanUpdates: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (updates.title !== undefined) cleanUpdates.title = clampStr(updates.title, FIELD_LIMITS.AD_TITLE_MAX);
+  if (updates.description !== undefined) cleanUpdates.description = clampStr(updates.description, FIELD_LIMITS.AD_DESC_MAX);
+  if (updates.categoryId !== undefined) cleanUpdates.categoryId = clampStr(updates.categoryId, 64);
+  if (updates.categoryName !== undefined) cleanUpdates.categoryName = clampStr(updates.categoryName, 80);
+  if (updates.subcategory !== undefined) cleanUpdates.subcategory = clampStr(updates.subcategory, 80);
+  if (updates.price !== undefined) {
+    cleanUpdates.price = Math.max(0, Math.min(FIELD_LIMITS.AD_PRICE_MAX, Math.round(Number(updates.price) || 0)));
+  }
+  if (updates.negotiable !== undefined) cleanUpdates.negotiable = Boolean(updates.negotiable);
+  if (updates.condition !== undefined) cleanUpdates.condition = updates.condition === 'New' ? 'New' : 'Used';
+  if (updates.city !== undefined) cleanUpdates.city = clampStr(updates.city, FIELD_LIMITS.CITY_MAX);
+  if (updates.area !== undefined) cleanUpdates.area = clampStr(updates.area, FIELD_LIMITS.AREA_MAX);
+  if (updates.sellerLabel !== undefined) {
+    cleanUpdates.sellerLabel = clampStr(updates.sellerLabel, FIELD_LIMITS.DISPLAY_NAME_MAX) || 'Demo Showcase Seller';
+  }
+  if (updates.images !== undefined && updates.images.length > 0) {
+    cleanUpdates.images = updates.images.slice(0, FIELD_LIMITS.AD_IMAGES_MAX).map((u) => clampStr(u, FIELD_LIMITS.URL_MAX));
+  }
+  if (updates.videoUrl !== undefined) {
+    cleanUpdates.videoUrl = updates.videoUrl.trim() ? clampStr(updates.videoUrl, FIELD_LIMITS.URL_MAX) : deleteField();
+  }
+  if (updates.details !== undefined) {
+    cleanUpdates.details = Object.keys(updates.details).length > 0 ? updates.details : deleteField();
+  }
+  if (updates.featured !== undefined) cleanUpdates.featured = Boolean(updates.featured);
+  if (updates.isActive !== undefined) cleanUpdates.isActive = Boolean(updates.isActive);
+
+  try {
+    await updateDoc(doc(db, 'demo_ads', demoId), cleanUpdates);
+    await logActivity(adminUid, adminName, 'demo_ad_updated', 'demo_ads', demoId, `Updated demo listing ${demoId}`);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminDeleteDemoAd(adminUid: string, adminName: string, demoId: string): Promise<void> {
+  const path = `demo_ads/${demoId}`;
+  try {
+    await deleteDoc(doc(db, 'demo_ads', demoId));
+    await logActivity(adminUid, adminName, 'demo_ad_deleted', 'demo_ads', demoId, `Deleted demo listing ${demoId}`);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function adminDeleteAllDemoAds(
+  adminUid: string,
+  adminName: string,
+  demoIds: string[]
+): Promise<void> {
+  const path = 'demo_ads';
+  try {
+    const chunkSize = 50;
+    for (let i = 0; i < demoIds.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      for (const id of demoIds.slice(i, i + chunkSize)) {
+        batch.delete(doc(db, 'demo_ads', id));
+      }
+      await batch.commit();
+    }
+    await logActivity(
+      adminUid,
+      adminName,
+      'demo_ads_cleared',
+      'demo_ads',
+      'all',
+      `Deleted ${demoIds.length} demo listings`
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function adminToggleAllDemoListings(
+  adminUid: string,
+  adminName: string,
+  enabled: boolean,
+  currentSiteName = 'SAB MILE GA',
+  currentShowAnnouncement = true
+): Promise<void> {
+  const path = 'settings/site';
+  try {
+    await setDoc(
+      doc(db, 'settings', 'site'),
+      {
+        siteName: currentSiteName || 'SAB MILE GA',
+        showAnnouncement: currentShowAnnouncement,
+        demoListingsEnabled: enabled,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    await logActivity(
+      adminUid,
+      adminName,
+      enabled ? 'demo_ads_enabled' : 'demo_ads_disabled',
+      'settings',
+      'site',
+      `${enabled ? 'Enabled' : 'Disabled'} all Demo Listings globally`
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminConvertDemoToRealAd(
+  admin: { uid: string; displayName: string },
+  demo: DemoAdvertisement,
+  verifiedSellerName: string,
+  verifiedPhone: string,
+  featured: boolean
+): Promise<Advertisement> {
+  const created = await createAdvertisement(
+    {
+      uid: admin.uid,
+      displayName: verifiedSellerName.trim() || admin.displayName,
+      isAdmin: true,
+    },
+    {
+      title: demo.title,
+      description: demo.description,
+      categoryId: demo.categoryId,
+      categoryName: demo.categoryName,
+      subcategory: demo.subcategory,
+      price: demo.price,
+      negotiable: demo.negotiable,
+      condition: demo.condition,
+      city: demo.city,
+      area: demo.area,
+      contactPhone: verifiedPhone.trim() || '03312268497',
+      images: demo.images,
+      videoUrl: demo.videoUrl,
+      details: demo.details,
+      featured,
+    }
+  );
+  await deleteDoc(doc(db, 'demo_ads', demo.id));
+  await logActivity(
+    admin.uid,
+    admin.displayName,
+    'demo_converted_to_real',
+    'ad',
+    created.id,
+    `Verified & converted demo "${demo.title}" into real live ad`
+  );
+  return created;
 }

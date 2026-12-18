@@ -239,7 +239,8 @@ service cloud.firestore {
         data.keys().hasOnly([
           'siteName', 'announcementText', 'announcementTextUr', 'showAnnouncement',
           'supportEmail', 'supportPhone', 'apkEnabled', 'apkUrl', 'apkVersion',
-          'apkFileName', 'apkFileSize', 'apkReleaseNotes', 'apkUpdatedAt', 'updatedAt'
+          'apkFileName', 'apkFileSize', 'apkReleaseNotes', 'apkUpdatedAt',
+          'demoListingsEnabled', 'demoSeeded', 'updatedAt'
         ]) &&
         data.siteName is string && data.siteName.size() >= 2 && data.siteName.size() <= 80 &&
         (!('announcementText' in data) || (data.announcementText is string && data.announcementText.size() <= 240)) &&
@@ -254,6 +255,43 @@ service cloud.firestore {
         (!('apkFileSize' in data) || (data.apkFileSize is string && data.apkFileSize.size() <= 40)) &&
         (!('apkReleaseNotes' in data) || (data.apkReleaseNotes is string && data.apkReleaseNotes.size() <= 500)) &&
         (!('apkUpdatedAt' in data) || (data.apkUpdatedAt is string && data.apkUpdatedAt.size() <= 60)) &&
+        (!('demoListingsEnabled' in data) || data.demoListingsEnabled is bool) &&
+        (!('demoSeeded' in data) || data.demoSeeded is bool) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDemoAd(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'description', 'categoryId', 'categoryName', 'subcategory',
+          'price', 'negotiable', 'condition', 'city', 'area', 'sellerLabel',
+          'images', 'isActive', 'featured', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'description', 'categoryId', 'categoryName', 'subcategory',
+          'price', 'negotiable', 'condition', 'city', 'area', 'sellerLabel',
+          'images', 'videoUrl', 'details', 'isActive', 'featured', 'isDemo',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 4000 &&
+        isValidId(data.categoryId) &&
+        data.categoryName is string && data.categoryName.size() >= 2 && data.categoryName.size() <= 80 &&
+        data.subcategory is string && data.subcategory.size() >= 1 && data.subcategory.size() <= 80 &&
+        data.price is number && data.price >= 0 && data.price <= 10000000000 &&
+        data.negotiable is bool &&
+        data.condition in ['New', 'Used'] &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+        data.area is string && data.area.size() >= 2 && data.area.size() <= 100 &&
+        data.sellerLabel is string && data.sellerLabel.size() >= 1 && data.sellerLabel.size() <= 80 &&
+        data.images is list && data.images.size() >= 1 && data.images.size() <= 8 &&
+        data.images[0] is string && data.images[0].size() <= 600 &&
+        (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 600)) &&
+        (!('details' in data) || isValidAdDetails(data.details)) &&
+        data.isActive is bool &&
+        data.featured is bool &&
+        data.isDemo == true &&
+        data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
@@ -658,6 +696,30 @@ service cloud.firestore {
         isAdmin() ||
         (isSignedIn() && existing().ownerId == request.auth.uid)
       );
+    }
+
+    // 12. Database-Backed Demo Listings (Admin-managed showcase items, strictly isolated from real ads)
+    match /demo_ads/{demoId} {
+      allow get: if isValidId(demoId) && (existing().isActive == true || isAdmin());
+      allow list: if existing().isActive == true || isAdmin();
+
+      allow create: if isValidId(demoId) &&
+        isAdmin() &&
+        isValidDemoAd(incoming()) &&
+        incoming().id == demoId &&
+        incoming().isDemo == true &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(demoId) &&
+        isAdmin() &&
+        isValidDemoAd(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().isDemo == true &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(demoId) && isAdmin();
     }
   }
 }

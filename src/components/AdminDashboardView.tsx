@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Ban,
   Check,
+  Database,
   Download,
   Edit3,
   ExternalLink,
@@ -33,6 +34,7 @@ import { formatPKR, formatTimeAgo } from '../i18n/translations';
 import { auth } from '../lib/firebase';
 import { deleteAdminApkFile, uploadAdminApk, uploadMarketplaceMedia } from '../lib/mediaUpload';
 import { CategorySpecsFields, sanitizeAdDetails } from './CategorySpecsFields';
+import { AdminDemoTab } from './AdminDemoTab';
 import {
   adminDeleteBanner,
   adminDeleteCategory,
@@ -55,6 +57,7 @@ import {
   subscribeAllAdsAdmin,
   subscribeAllBannersAdmin,
   subscribeAllCategoriesAdmin,
+  subscribeAllDemoAdsAdmin,
   subscribeAllUsersAdmin,
   subscribeReportsAdmin,
   subscribeVisitorStatsAdmin,
@@ -68,12 +71,13 @@ import {
   type Advertisement,
   type Banner,
   type Category,
+  type DemoAdvertisement,
   type Report,
   type SiteStat,
   type UserPublic,
 } from '../types/marketplace';
 
-type AdminTab = 'overview' | 'ads' | 'users' | 'categories' | 'reports' | 'banners' | 'apk';
+type AdminTab = 'overview' | 'ads' | 'demo' | 'users' | 'categories' | 'reports' | 'banners' | 'apk';
 
 export function AdminDashboardView() {
   const { authReady, firebaseUser, userProfile, isAdmin, siteSettings, handleLogout, refreshProfile, notify } = useApp();
@@ -87,6 +91,7 @@ export function AdminDashboardView() {
 
   // Admin Data Streams
   const [allAds, setAllAds] = useState<Advertisement[]>([]);
+  const [allDemoAds, setAllDemoAds] = useState<DemoAdvertisement[]>([]);
   const [allUsers, setAllUsers] = useState<UserPublic[]>([]);
   const [adminCats, setAdminCats] = useState<Category[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
@@ -183,6 +188,7 @@ export function AdminDashboardView() {
   useEffect(() => {
     if (!authReady || !firebaseUser || !isAdmin) return;
     const u1 = subscribeAllAdsAdmin(setAllAds);
+    const uDemo = subscribeAllDemoAdsAdmin(setAllDemoAds);
     const u2 = subscribeAllUsersAdmin(setAllUsers);
     const u3 = subscribeAllCategoriesAdmin(setAdminCats);
     const u4 = subscribeReportsAdmin(setReports);
@@ -192,6 +198,7 @@ export function AdminDashboardView() {
     listAdmins().then(setAdminsList);
     return () => {
       u1();
+      uDemo();
       u2();
       u3();
       u4();
@@ -802,6 +809,7 @@ export function AdminDashboardView() {
           [
             { key: 'overview', label: 'Overview', icon: LayoutDashboard },
             { key: 'ads', label: `Ads (${stats.pendingAds} Pending)`, icon: Activity },
+            { key: 'demo', label: `Demo Listings (${allDemoAds.length})`, icon: Database },
             { key: 'users', label: `Users (${stats.totalUsers})`, icon: Users },
             { key: 'categories', label: 'Categories', icon: FolderKanban },
             { key: 'reports', label: `Reports (${stats.reportedAds})`, icon: AlertTriangle },
@@ -1087,6 +1095,18 @@ export function AdminDashboardView() {
             </table>
           </div>
         </div>
+      )}
+
+      {/* TAB: DEMO LISTINGS */}
+      {tab === 'demo' && (
+        <AdminDemoTab
+          adminUid={firebaseUser.uid}
+          adminName={adminName}
+          demoAds={allDemoAds}
+          categories={adminCats}
+          siteSettings={siteSettings}
+          notify={notify}
+        />
       )}
 
       {/* TAB: USERS */}

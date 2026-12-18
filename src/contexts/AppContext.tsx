@@ -4,18 +4,21 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { DEFAULT_CATEGORIES } from '../data/categoriesAndCities';
-import { DEFAULT_BANNERS, SAMPLE_ADS } from '../data/sampleAds';
+import { DEFAULT_BANNERS } from '../data/sampleAds';
 import { TRANSLATIONS } from '../i18n/translations';
 import { auth, testConnection } from '../lib/firebase';
 import {
   checkIsAdmin,
   getUserPrivateInfo,
   recordSiteVisit,
+  seedDemoListingsInFirestore,
+  subscribeActiveDemoAds,
   subscribeApprovedAds,
   subscribeBanners,
   subscribeCategories,
@@ -96,6 +99,7 @@ interface AppContextValue {
   banners: Banner[];
   siteSettings: WebsiteSettings;
   liveAds: Advertisement[];
+  demoAds: Advertisement[];
   allVisibleAds: Advertisement[];
   favoriteIds: string[];
   toggleFavorite: (adId: string) => Promise<void>;
@@ -116,6 +120,8 @@ const DEFAULT_SITE_SETTINGS: WebsiteSettings = {
   showAnnouncement: true,
   supportEmail: 'imran007khi@gmail.com',
   supportPhone: '03312268497',
+  demoListingsEnabled: true,
+  demoSeeded: false,
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -173,10 +179,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [firestoreBanners, setFirestoreBanners] = useState<Banner[]>([]);
   const [siteSettings, setSiteSettings] = useState<WebsiteSettings>(DEFAULT_SITE_SETTINGS);
   const [liveAds, setLiveAds] = useState<Advertisement[]>([]);
+  const [demoAds, setDemoAds] = useState<Advertisement[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [postLoginView, setPostLoginView] = useState<PageView | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const autoSeedAttemptedRef = useRef(false);
 
   const notify = useCallback((message: string, tone: 'success' | 'error' | 'info' = 'info') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -271,6 +279,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Database-backed Demo Listings listener gated by global setting
+  const demosEnabled = siteSettings.demoListingsEnabled !== false;
+  useEffect(() => {
+    if (!demosEnabled) {
+      setDemoAds([]);
+      return;
+    }
+    const unsubDemos = subscribeActiveDemoAds(
+      (ads) => setDemoAds(ads),
+      (err) => console.error('Demo ads subscription error:', err)
+    );
+    return unsubDemos;
+  }, [demosEnabled]);
+
+  // Automatically populate 100 Demo Listings once when verified admin opens app (never overwrites existing records)
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !isAdmin) return;
+    if (siteSettings.demoSeeded === true || autoSeedAttemptedRef.current) return;
+    autoSeedAttemptedRef.current = true;
+    const actorName = userProfile?.displayName || firebaseUser.email || 'Administrator';
+    seedDemoListingsInFirestore(firebaseUser.uid, actorName)
+      .then((res) => {
+        if (res.created > 0) {
+          notify(`Automatically populated ${res.created} Demo Listings in database.`, 'success');
+        }
+      })
+      .catch((err) => {
+        console.error('Auto-seed demo listings error:', err);
+      });
+  }, [authReady, firebaseUser, isAdmin, siteSettings.demoSeeded, userProfile?.displayName, notify]);
+
   // Favorites listener gated on authReady + uid
   const uid = firebaseUser?.uid;
   useEffect(() => {
@@ -304,14 +343,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return firestoreBanners.length > 0 ? firestoreBanners : DEFAULT_BANNERS;
   }, [firestoreBanners]);
 
-  const allVisibleAds = useMemo(() => {
-    const sortedLive = [...liveAds].sort((a, b) => {
+  // Real user listings ALWAYS lead ahead of demo listings
+  const sortedLiveAds = useMemo(() => {
+    return [...liveAds].sort((a, b) => {
       const aTime = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
       const bTime = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
       return bTime - aTime;
     });
-    return [...sortedLive, ...SAMPLE_ADS];
   }, [liveAds]);
+
+  const allVisibleAds = useMemo(() => {
+    if (!demosEnabled) return sortedLiveAds;
+    return [...sortedLiveAds, ...demoAds];
+  }, [sortedLiveAds, demoAds, demosEnabled]);
 
   const setFilters = useCallback(
     (updater: Partial<SearchFilters> | ((prev: SearchFilters) => SearchFilters)) => {
@@ -427,7 +471,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     categories,
     banners,
     siteSettings,
-    liveAds,
+    liveAds: sortedLiveAds,
+    demoAds,
     allVisibleAds,
     favoriteIds,
     toggleFavorite,

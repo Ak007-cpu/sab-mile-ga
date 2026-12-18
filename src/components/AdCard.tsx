@@ -14,6 +14,7 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
   const { favoriteIds, toggleFavorite, navigate, t } = useApp();
   const [imgError, setImgError] = useState(false);
   const isFav = favoriteIds.includes(ad.id);
+  const isDemoAd = Boolean(ad.isDemo || ad.isSample);
 
   const handleOpen = () => {
     if (onSelect) {
@@ -45,12 +46,19 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
           </div>
         )}
 
-        {ad.videoUrl && (
-          <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900/80 text-white text-[11px] font-medium pointer-events-none">
-            <Video className="w-3 h-3" />
-            <span>Video</span>
-          </div>
-        )}
+        <div className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1.5 pointer-events-none">
+          {isDemoAd && (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-amber-100/95 border border-amber-300 text-amber-950 text-[11px] font-bold tracking-wide shadow-xs">
+              {t('previewNotice')}
+            </span>
+          )}
+          {ad.videoUrl && (
+            <div className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900/80 text-white text-[11px] font-medium">
+              <Video className="w-3 h-3" />
+              <span>Video</span>
+            </div>
+          )}
+        </div>
 
         <button
           type="button"
@@ -76,10 +84,10 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
                 <span className="font-semibold text-amber-700">{t('featuredLabel')}</span>
               </>
             )}
-            {ad.isSample && (
+            {isDemoAd && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="text-slate-400">{t('previewNotice')}</span>
+                <span className="font-semibold text-amber-800">{t('previewNotice')}</span>
               </>
             )}
           </div>
@@ -104,7 +112,7 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
               {ad.city}, {ad.area}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="shrink-0">{formatTimeAgo(ad.createdAt, ad.sampleDateLabel)}</span>
+            <span className="shrink-0">{isDemoAd ? t('previewNotice') : formatTimeAgo(ad.createdAt, ad.sampleDateLabel)}</span>
             <span aria-hidden="true">·</span>
             <span className="shrink-0">{ad.condition}</span>
           </div>

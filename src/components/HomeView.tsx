@@ -29,11 +29,13 @@ export function HomeView() {
   const [heroCity, setHeroCity] = useState(selectedCity || filters.city);
   const [showAllCats, setShowAllCats] = useState(false);
 
+  const demosGloballyEnabled = siteSettings.demoListingsEnabled !== false;
+  const showDemos = demosGloballyEnabled && filters.includeSamples;
+
   const visiblePool = useMemo(() => {
-    const base = filters.includeSamples ? allVisibleAds : liveAds;
-    if (!selectedCity) return base;
-    return base;
-  }, [allVisibleAds, liveAds, filters.includeSamples, selectedCity]);
+    const base = showDemos ? allVisibleAds : liveAds;
+    return [...base].sort((a, b) => Number(Boolean(a.isDemo || a.isSample)) - Number(Boolean(b.isDemo || b.isSample)));
+  }, [allVisibleAds, liveAds, showDemos]);
 
   const featuredAds = useMemo(() => {
     return visiblePool.filter((ad) => ad.featured).slice(0, 6);
@@ -229,15 +231,17 @@ export function HomeView() {
                   <span className="tabular-nums font-medium text-slate-600">{liveAds.length} Verified Live Ads</span>
                 </div>
 
-                <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={filters.includeSamples}
-                    onChange={(e) => setFilters({ includeSamples: e.target.checked })}
-                    className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
-                  />
-                  <span>{t('includeSamples')}</span>
-                </label>
+                {demosGloballyEnabled && (
+                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={filters.includeSamples}
+                      onChange={(e) => setFilters({ includeSamples: e.target.checked })}
+                      className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                    />
+                    <span>{t('includeSamples')}</span>
+                  </label>
+                )}
               </div>
             </div>
 
@@ -457,7 +461,9 @@ export function HomeView() {
                 {selectedCity ? `${t('locationAds')} · ${selectedCity}` : t('recommendedAds')}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                {filters.includeSamples ? 'Includes clearly labeled Sample Preview Listings' : 'Showing verified live listings only'}
+                {showDemos
+                  ? 'Real user ads appear first, followed by clearly labeled Demo Listings'
+                  : 'Showing verified live user listings only'}
               </p>
             </div>
           </div>
