@@ -5,6 +5,7 @@ import { PAKISTAN_CITIES } from '../data/categoriesAndCities';
 import { HERO_BANNER_IMAGE } from '../data/sampleAds';
 import { AdCard } from './AdCard';
 import { CategoryHdLogo } from './BrandLogo';
+import { NewYearSlider } from './NewYearSlider';
 
 export function HomeView() {
   const {
@@ -73,14 +74,8 @@ export function HomeView() {
 
   return (
     <div className="space-y-12 pb-16">
-      {/* Slim Admin-Managed Announcement Strip */}
-      {siteSettings.showAnnouncement && (siteSettings.announcementText || siteSettings.announcementTextUr) && (
-        <div className="bg-emerald-900 text-emerald-50 text-xs py-2 px-4 text-center">
-          <p className={lang === 'ur' ? 'font-urdu' : ''}>
-            {lang === 'ur' ? siteSettings.announcementTextUr || siteSettings.announcementText : siteSettings.announcementText}
-          </p>
-        </div>
-      )}
+      {/* Continuous Colorful HD Happy New Year 2027 Celebration Slider */}
+      <NewYearSlider />
 
       {/* Hero & Search Anchor */}
       <section className="relative overflow-hidden bg-gradient-to-br from-emerald-50/85 via-white to-amber-50/45 border-b border-slate-200">
