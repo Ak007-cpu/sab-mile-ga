@@ -32,6 +32,7 @@ import {
   type Chat,
   type ChatMessage,
   type DemoAdvertisement,
+  type PaidFeaturedAd,
   type Report,
   type ReportReason,
   type ReportStatus,
@@ -1595,3 +1596,391 @@ export async function adminConvertDemoToRealAd(
   );
   return created;
 }
+
+// --- Dedicated Paid Featured Ads Panel (/paid_featured_ads) ---
+
+export function computeExpiryDateKey(durationDays: number): string {
+  const safeDays = Math.max(1, Math.min(365, Math.round(Number(durationDays) || 7)));
+  const expiry = new Date(Date.now() + safeDays * 86400000);
+  return getPakistanDateKey(expiry);
+}
+
+export function paidAdToAdvertisement(raw: Partial<PaidFeaturedAd>, fallbackId: string): Advertisement {
+  return {
+    id: raw.id || fallbackId,
+    ownerId: 'paid_featured_sponsor',
+    ownerName: raw.clientName || 'Verified Paid Advertiser',
+    title: raw.title || 'Paid Featured Advertisement',
+    description: raw.description || '',
+    categoryId: raw.categoryId || 'other-products',
+    categoryName: raw.categoryName || 'Other Products',
+    subcategory: raw.subcategory || 'General',
+    price: typeof raw.price === 'number' && Number.isFinite(raw.price) ? raw.price : 0,
+    negotiable: Boolean(raw.negotiable),
+    condition: (raw.condition === 'New' ? 'New' : 'Used') as 'New' | 'Used',
+    city: raw.city || 'Karachi',
+    area: raw.area || 'Main City',
+    contactPhone: raw.contactPhone || '',
+    images: Array.isArray(raw.images) ? raw.images.filter((u): u is string => typeof u === 'string' && u.length > 0) : [],
+    videoUrl: raw.videoUrl,
+    externalUrl: raw.externalUrl,
+    details: raw.details && typeof raw.details === 'object' ? (raw.details as AdDetails) : undefined,
+    status: 'approved',
+    featured: true,
+    viewsCount: typeof raw.viewsCount === 'number' ? raw.viewsCount : 0,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+    isActive: raw.isActive !== false,
+    isDemo: false,
+    isPaidFeatured: true,
+    paidPackageName: raw.packageName || 'Paid Featured',
+    paidAmountPkr: typeof raw.paidAmountPkr === 'number' ? raw.paidAmountPkr : 0,
+    paidExpiresDate: raw.expiresDate,
+    sourceAdId: raw.sourceAdId,
+  };
+}
+
+function normalizePaidAdRecord(raw: Partial<PaidFeaturedAd>, fallbackId: string): PaidFeaturedAd {
+  return {
+    id: raw.id || fallbackId,
+    sourceAdId: raw.sourceAdId,
+    title: raw.title || 'Paid Featured Advertisement',
+    description: raw.description || '',
+    categoryId: raw.categoryId || 'other-products',
+    categoryName: raw.categoryName || 'Other Products',
+    subcategory: raw.subcategory || 'General',
+    price: typeof raw.price === 'number' ? raw.price : 0,
+    negotiable: Boolean(raw.negotiable),
+    condition: (raw.condition === 'New' ? 'New' : 'Used') as 'New' | 'Used',
+    city: raw.city || 'Karachi',
+    area: raw.area || 'Main City',
+    clientName: raw.clientName || 'Verified Client',
+    contactPhone: raw.contactPhone || '',
+    images: Array.isArray(raw.images) ? raw.images : [],
+    videoUrl: raw.videoUrl,
+    externalUrl: raw.externalUrl,
+    details: raw.details,
+    packageName: raw.packageName || 'Starter Featured (7 Days)',
+    paidAmountPkr: typeof raw.paidAmountPkr === 'number' ? raw.paidAmountPkr : 0,
+    durationDays: typeof raw.durationDays === 'number' ? raw.durationDays : 7,
+    paymentMethod: raw.paymentMethod || 'EasyPaisa',
+    paymentReference: raw.paymentReference,
+    expiresDate: raw.expiresDate,
+    isPaidFeatured: true as const,
+    isActive: raw.isActive !== false,
+    viewsCount: typeof raw.viewsCount === 'number' ? raw.viewsCount : 0,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+  };
+}
+
+export function subscribeActivePaidFeaturedAds(
+  onData: (ads: Advertisement[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const path = 'paid_featured_ads';
+  const q = query(collection(db, path), where('isActive', '==', true), limit(60));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs
+        .map((d) => paidAdToAdvertisement(d.data() as Partial<PaidFeaturedAd>, d.id))
+        .sort((a, b) => {
+          const aTime = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+          const bTime = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+          return bTime - aTime;
+        });
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) onError(wrapped);
+      }
+    }
+  );
+}
+
+export function subscribeAllPaidFeaturedAdsAdmin(
+  onData: (ads: PaidFeaturedAd[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const path = 'paid_featured_ads';
+  const q = query(collection(db, path), limit(150));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => normalizePaidAdRecord(d.data() as Partial<PaidFeaturedAd>, d.id))
+        .sort((a, b) => {
+          const aTime = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+          const bTime = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+          return bTime - aTime;
+        });
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) onError(wrapped);
+      }
+    }
+  );
+}
+
+export interface PaidFeaturedAdInput {
+  sourceAdId?: string;
+  title: string;
+  description: string;
+  categoryId: string;
+  categoryName: string;
+  subcategory: string;
+  price: number;
+  negotiable: boolean;
+  condition: 'New' | 'Used';
+  city: string;
+  area: string;
+  clientName: string;
+  contactPhone: string;
+  images: string[];
+  videoUrl?: string;
+  externalUrl?: string;
+  details?: AdDetails;
+  packageName: string;
+  paidAmountPkr: number;
+  durationDays: number;
+  paymentMethod: string;
+  paymentReference?: string;
+  expiresDate?: string;
+  isActive?: boolean;
+}
+
+export async function adminCreatePaidFeaturedAd(
+  adminUid: string,
+  adminName: string,
+  input: PaidFeaturedAdInput
+): Promise<PaidFeaturedAd> {
+  const paidAdId = makeSafeId('paid');
+  const path = `paid_featured_ads/${paidAdId}`;
+  const title = clampStr(input.title, FIELD_LIMITS.AD_TITLE_MAX);
+  const description = clampStr(input.description, FIELD_LIMITS.AD_DESC_MAX);
+  const paidAmountPkr = Math.round(Number(input.paidAmountPkr) || 0);
+  const durationDays = Math.max(1, Math.min(365, Math.round(Number(input.durationDays) || 7)));
+  const contactPhone = clampStr(input.contactPhone, FIELD_LIMITS.PHONE_MAX);
+  const clientName = clampStr(input.clientName, FIELD_LIMITS.DISPLAY_NAME_MAX);
+
+  if (paidAmountPkr < 1) {
+    throw new Error('Paid Featured Panel only accepts Paid Ads (Paid Amount must be at least PKR 1).');
+  }
+  if (title.length < FIELD_LIMITS.AD_TITLE_MIN) {
+    throw new Error('Title must be at least 3 characters.');
+  }
+  if (description.length < FIELD_LIMITS.AD_DESC_MIN) {
+    throw new Error('Description must be at least 10 characters.');
+  }
+  if (!clientName) {
+    throw new Error('Advertiser / Client name is required.');
+  }
+  if (contactPhone.length < FIELD_LIMITS.PHONE_MIN) {
+    throw new Error('Valid contact phone number is required.');
+  }
+
+  const cleanImages = input.images
+    .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+    .slice(0, FIELD_LIMITS.AD_IMAGES_MAX)
+    .map((u) => clampStr(u, FIELD_LIMITS.URL_MAX));
+  if (!cleanImages.length) {
+    throw new Error('Please upload or attach at least 1 HD image.');
+  }
+
+  const rawCategoryId = clampStr(input.categoryId, 64);
+  const safeCategoryId = FIELD_LIMITS.ID_REGEX.test(rawCategoryId) ? rawCategoryId : 'other-products';
+
+  const payload: Record<string, unknown> = {
+    id: paidAdId,
+    title,
+    description,
+    categoryId: safeCategoryId,
+    categoryName: clampStr(input.categoryName, 80) || 'Other Products',
+    subcategory: clampStr(input.subcategory, 80) || 'General',
+    price: Math.max(0, Math.min(FIELD_LIMITS.AD_PRICE_MAX, Math.round(Number(input.price) || 0))),
+    negotiable: Boolean(input.negotiable),
+    condition: input.condition === 'New' ? 'New' : 'Used',
+    city: clampStr(input.city, FIELD_LIMITS.CITY_MAX) || 'Karachi',
+    area: clampStr(input.area, FIELD_LIMITS.AREA_MAX) || 'Main City',
+    clientName,
+    contactPhone,
+    images: cleanImages,
+    packageName: clampStr(input.packageName, 60) || 'Starter Featured (7 Days)',
+    paidAmountPkr: Math.min(100000000, paidAmountPkr),
+    durationDays,
+    paymentMethod: clampStr(input.paymentMethod, 40) || 'EasyPaisa',
+    expiresDate: clampStr(input.expiresDate, 20) || computeExpiryDateKey(durationDays),
+    isPaidFeatured: true,
+    isActive: input.isActive !== false,
+    viewsCount: 0,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (input.sourceAdId && FIELD_LIMITS.ID_REGEX.test(input.sourceAdId.trim())) {
+    payload.sourceAdId = input.sourceAdId.trim().slice(0, FIELD_LIMITS.ID_MAX);
+  }
+  if (input.paymentReference?.trim()) {
+    payload.paymentReference = clampStr(input.paymentReference, 80);
+  }
+  if (input.videoUrl?.trim()) {
+    payload.videoUrl = clampStr(input.videoUrl, FIELD_LIMITS.URL_MAX);
+  }
+  const cleanExt = clampStr(input.externalUrl, FIELD_LIMITS.URL_MAX);
+  if (/^https?:\/\//i.test(cleanExt)) {
+    payload.externalUrl = cleanExt;
+  }
+  if (input.details && Object.keys(input.details).length > 0) {
+    payload.details = input.details;
+  }
+
+  try {
+    await setDoc(doc(db, 'paid_featured_ads', paidAdId), payload);
+    await logActivity(
+      adminUid,
+      adminName,
+      'paid_ad_created',
+      'paid_featured_ads',
+      paidAdId,
+      `Published Paid Featured Ad "${title}" (PKR ${paidAmountPkr})`
+    );
+    return payload as unknown as PaidFeaturedAd;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function adminUpdatePaidFeaturedAd(
+  adminUid: string,
+  adminName: string,
+  paidAdId: string,
+  updates: Partial<PaidFeaturedAdInput>
+): Promise<void> {
+  const path = `paid_featured_ads/${paidAdId}`;
+  const cleanUpdates: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+
+  if (updates.title !== undefined) cleanUpdates.title = clampStr(updates.title, FIELD_LIMITS.AD_TITLE_MAX);
+  if (updates.description !== undefined) cleanUpdates.description = clampStr(updates.description, FIELD_LIMITS.AD_DESC_MAX);
+  if (updates.categoryId !== undefined) {
+    const rawCategoryId = clampStr(updates.categoryId, 64);
+    cleanUpdates.categoryId = FIELD_LIMITS.ID_REGEX.test(rawCategoryId) ? rawCategoryId : 'other-products';
+  }
+  if (updates.categoryName !== undefined) cleanUpdates.categoryName = clampStr(updates.categoryName, 80);
+  if (updates.subcategory !== undefined) cleanUpdates.subcategory = clampStr(updates.subcategory, 80);
+  if (updates.price !== undefined) {
+    cleanUpdates.price = Math.max(0, Math.min(FIELD_LIMITS.AD_PRICE_MAX, Math.round(Number(updates.price) || 0)));
+  }
+  if (updates.negotiable !== undefined) cleanUpdates.negotiable = Boolean(updates.negotiable);
+  if (updates.condition !== undefined) cleanUpdates.condition = updates.condition === 'New' ? 'New' : 'Used';
+  if (updates.city !== undefined) cleanUpdates.city = clampStr(updates.city, FIELD_LIMITS.CITY_MAX);
+  if (updates.area !== undefined) cleanUpdates.area = clampStr(updates.area, FIELD_LIMITS.AREA_MAX);
+  if (updates.clientName !== undefined) cleanUpdates.clientName = clampStr(updates.clientName, FIELD_LIMITS.DISPLAY_NAME_MAX);
+  if (updates.contactPhone !== undefined) cleanUpdates.contactPhone = clampStr(updates.contactPhone, FIELD_LIMITS.PHONE_MAX);
+  if (updates.images !== undefined && updates.images.length > 0) {
+    cleanUpdates.images = updates.images.slice(0, FIELD_LIMITS.AD_IMAGES_MAX).map((u) => clampStr(u, FIELD_LIMITS.URL_MAX));
+  }
+  if (updates.videoUrl !== undefined) {
+    cleanUpdates.videoUrl = updates.videoUrl.trim() ? clampStr(updates.videoUrl, FIELD_LIMITS.URL_MAX) : deleteField();
+  }
+  if (updates.externalUrl !== undefined) {
+    const cleanExt = clampStr(updates.externalUrl, FIELD_LIMITS.URL_MAX);
+    cleanUpdates.externalUrl = /^https?:\/\//i.test(cleanExt) ? cleanExt : deleteField();
+  }
+  if (updates.details !== undefined) {
+    cleanUpdates.details = Object.keys(updates.details).length > 0 ? updates.details : deleteField();
+  }
+  if (updates.packageName !== undefined) cleanUpdates.packageName = clampStr(updates.packageName, 60);
+  if (updates.paidAmountPkr !== undefined) {
+    const amt = Math.round(Number(updates.paidAmountPkr) || 0);
+    if (amt < 1) {
+      throw new Error('Paid amount must remain at least PKR 1.');
+    }
+    cleanUpdates.paidAmountPkr = Math.min(100000000, amt);
+  }
+  if (updates.durationDays !== undefined) {
+    cleanUpdates.durationDays = Math.max(1, Math.min(365, Math.round(Number(updates.durationDays) || 7)));
+  }
+  if (updates.paymentMethod !== undefined) cleanUpdates.paymentMethod = clampStr(updates.paymentMethod, 40);
+  if (updates.paymentReference !== undefined) {
+    cleanUpdates.paymentReference = updates.paymentReference.trim()
+      ? clampStr(updates.paymentReference, 80)
+      : deleteField();
+  }
+  if (updates.expiresDate !== undefined) {
+    cleanUpdates.expiresDate = updates.expiresDate.trim() ? clampStr(updates.expiresDate, 20) : deleteField();
+  }
+  if (updates.isActive !== undefined) cleanUpdates.isActive = Boolean(updates.isActive);
+
+  try {
+    await updateDoc(doc(db, 'paid_featured_ads', paidAdId), cleanUpdates);
+    await logActivity(adminUid, adminName, 'paid_ad_updated', 'paid_featured_ads', paidAdId, `Updated paid featured ad ${paidAdId}`);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminDeletePaidFeaturedAd(
+  adminUid: string,
+  adminName: string,
+  paidAdId: string
+): Promise<void> {
+  const path = `paid_featured_ads/${paidAdId}`;
+  try {
+    await deleteDoc(doc(db, 'paid_featured_ads', paidAdId));
+    await logActivity(adminUid, adminName, 'paid_ad_deleted', 'paid_featured_ads', paidAdId, `Removed paid featured ad ${paidAdId}`);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function adminPromoteUserAdToPaidFeatured(
+  admin: { uid: string; displayName: string },
+  ad: Advertisement,
+  payment: {
+    packageName: string;
+    paidAmountPkr: number;
+    durationDays: number;
+    paymentMethod: string;
+    paymentReference?: string;
+    expiresDate?: string;
+  }
+): Promise<PaidFeaturedAd> {
+  const created = await adminCreatePaidFeaturedAd(admin.uid, admin.displayName, {
+    sourceAdId: ad.id,
+    title: ad.title,
+    description: ad.description,
+    categoryId: ad.categoryId,
+    categoryName: ad.categoryName,
+    subcategory: ad.subcategory,
+    price: ad.price,
+    negotiable: ad.negotiable,
+    condition: ad.condition,
+    city: ad.city,
+    area: ad.area,
+    clientName: ad.ownerName,
+    contactPhone: ad.contactPhone || '03312268497',
+    images: ad.images,
+    videoUrl: ad.videoUrl,
+    externalUrl: ad.externalUrl,
+    details: ad.details,
+    packageName: payment.packageName,
+    paidAmountPkr: payment.paidAmountPkr,
+    durationDays: payment.durationDays,
+    paymentMethod: payment.paymentMethod,
+    paymentReference: payment.paymentReference,
+    expiresDate: payment.expiresDate,
+    isActive: true,
+  });
+  return created;
+}
+

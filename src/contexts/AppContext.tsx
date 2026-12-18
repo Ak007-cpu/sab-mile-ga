@@ -15,10 +15,12 @@ import { TRANSLATIONS } from '../i18n/translations';
 import { auth, testConnection } from '../lib/firebase';
 import {
   checkIsAdmin,
+  getPakistanDateKey,
   getUserPrivateInfo,
   recordSiteVisit,
   seedDemoListingsInFirestore,
   subscribeActiveDemoAds,
+  subscribeActivePaidFeaturedAds,
   subscribeApprovedAds,
   subscribeBanners,
   subscribeCategories,
@@ -99,6 +101,7 @@ interface AppContextValue {
   banners: Banner[];
   siteSettings: WebsiteSettings;
   liveAds: Advertisement[];
+  paidFeaturedAds: Advertisement[];
   demoAds: Advertisement[];
   allVisibleAds: Advertisement[];
   favoriteIds: string[];
@@ -179,6 +182,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [firestoreBanners, setFirestoreBanners] = useState<Banner[]>([]);
   const [siteSettings, setSiteSettings] = useState<WebsiteSettings>(DEFAULT_SITE_SETTINGS);
   const [liveAds, setLiveAds] = useState<Advertisement[]>([]);
+  const [rawPaidFeaturedAds, setRawPaidFeaturedAds] = useState<Advertisement[]>([]);
   const [demoAds, setDemoAds] = useState<Advertisement[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -268,11 +272,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       (ads) => setLiveAds(ads),
       (err) => console.error('Ads subscription error:', err)
     );
+    const unsubPaid = subscribeActivePaidFeaturedAds(
+      (ads) => setRawPaidFeaturedAds(ads),
+      (err) => console.error('Paid featured ads subscription error:', err)
+    );
     const unsubCats = subscribeCategories((cats) => setFirestoreCategories(cats));
     const unsubBanners = subscribeBanners((banners) => setFirestoreBanners(banners));
     const unsubSettings = subscribeWebsiteSettings((s) => setSiteSettings({ ...DEFAULT_SITE_SETTINGS, ...s }));
     return () => {
       unsubAds();
+      unsubPaid();
       unsubCats();
       unsubBanners();
       unsubSettings();
@@ -343,7 +352,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return firestoreBanners.length > 0 ? firestoreBanners : DEFAULT_BANNERS;
   }, [firestoreBanners]);
 
-  // Real user listings ALWAYS lead ahead of demo listings
+  const paidFeaturedAds = useMemo(() => {
+    const todayPK = getPakistanDateKey();
+    return rawPaidFeaturedAds.filter((ad) => {
+      if (ad.isActive === false) return false;
+      if (ad.paidExpiresDate && ad.paidExpiresDate < todayPK) return false;
+      return true;
+    });
+  }, [rawPaidFeaturedAds]);
+
+  // Real user listings ALWAYS lead ahead of demo listings; Paid Featured Ads sit at top priority
   const sortedLiveAds = useMemo(() => {
     return [...liveAds].sort((a, b) => {
       const aTime = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
@@ -353,9 +371,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [liveAds]);
 
   const allVisibleAds = useMemo(() => {
-    if (!demosEnabled) return sortedLiveAds;
-    return [...sortedLiveAds, ...demoAds];
-  }, [sortedLiveAds, demoAds, demosEnabled]);
+    const promotedSourceIds = new Set(
+      paidFeaturedAds.map((p) => p.sourceAdId).filter((id): id is string => Boolean(id))
+    );
+    const nonPromotedLive = sortedLiveAds.filter((ad) => !promotedSourceIds.has(ad.id));
+    const realAndPaid = [...paidFeaturedAds, ...nonPromotedLive];
+    if (!demosEnabled) return realAndPaid;
+    return [...realAndPaid, ...demoAds];
+  }, [paidFeaturedAds, sortedLiveAds, demoAds, demosEnabled]);
 
   const setFilters = useCallback(
     (updater: Partial<SearchFilters> | ((prev: SearchFilters) => SearchFilters)) => {
@@ -472,6 +495,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     banners,
     siteSettings,
     liveAds: sortedLiveAds,
+    paidFeaturedAds,
     demoAds,
     allVisibleAds,
     favoriteIds,

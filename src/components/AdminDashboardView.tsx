@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Ban,
   Check,
+  Crown,
   Database,
   Download,
   Edit3,
@@ -35,6 +36,7 @@ import { auth } from '../lib/firebase';
 import { deleteAdminApkFile, uploadAdminApk, uploadMarketplaceMedia } from '../lib/mediaUpload';
 import { CategorySpecsFields, sanitizeAdDetails } from './CategorySpecsFields';
 import { AdminDemoTab } from './AdminDemoTab';
+import { AdminPaidFeaturedTab } from './AdminPaidFeaturedTab';
 import {
   adminDeleteBanner,
   adminDeleteCategory,
@@ -58,6 +60,7 @@ import {
   subscribeAllBannersAdmin,
   subscribeAllCategoriesAdmin,
   subscribeAllDemoAdsAdmin,
+  subscribeAllPaidFeaturedAdsAdmin,
   subscribeAllUsersAdmin,
   subscribeReportsAdmin,
   subscribeVisitorStatsAdmin,
@@ -72,12 +75,13 @@ import {
   type Banner,
   type Category,
   type DemoAdvertisement,
+  type PaidFeaturedAd,
   type Report,
   type SiteStat,
   type UserPublic,
 } from '../types/marketplace';
 
-type AdminTab = 'overview' | 'ads' | 'demo' | 'users' | 'categories' | 'reports' | 'banners' | 'apk';
+type AdminTab = 'overview' | 'ads' | 'paid' | 'demo' | 'users' | 'categories' | 'reports' | 'banners' | 'apk';
 
 export function AdminDashboardView() {
   const { authReady, firebaseUser, userProfile, isAdmin, siteSettings, handleLogout, refreshProfile, notify } = useApp();
@@ -91,6 +95,7 @@ export function AdminDashboardView() {
 
   // Admin Data Streams
   const [allAds, setAllAds] = useState<Advertisement[]>([]);
+  const [allPaidAds, setAllPaidAds] = useState<PaidFeaturedAd[]>([]);
   const [allDemoAds, setAllDemoAds] = useState<DemoAdvertisement[]>([]);
   const [allUsers, setAllUsers] = useState<UserPublic[]>([]);
   const [adminCats, setAdminCats] = useState<Category[]>([]);
@@ -188,6 +193,7 @@ export function AdminDashboardView() {
   useEffect(() => {
     if (!authReady || !firebaseUser || !isAdmin) return;
     const u1 = subscribeAllAdsAdmin(setAllAds);
+    const uPaid = subscribeAllPaidFeaturedAdsAdmin(setAllPaidAds);
     const uDemo = subscribeAllDemoAdsAdmin(setAllDemoAds);
     const u2 = subscribeAllUsersAdmin(setAllUsers);
     const u3 = subscribeAllCategoriesAdmin(setAdminCats);
@@ -198,6 +204,7 @@ export function AdminDashboardView() {
     listAdmins().then(setAdminsList);
     return () => {
       u1();
+      uPaid();
       uDemo();
       u2();
       u3();
@@ -809,6 +816,7 @@ export function AdminDashboardView() {
           [
             { key: 'overview', label: 'Overview', icon: LayoutDashboard },
             { key: 'ads', label: `Ads (${stats.pendingAds} Pending)`, icon: Activity },
+            { key: 'paid', label: `Paid Featured (${allPaidAds.length})`, icon: Crown },
             { key: 'demo', label: `Demo Listings (${allDemoAds.length})`, icon: Database },
             { key: 'users', label: `Users (${stats.totalUsers})`, icon: Users },
             { key: 'categories', label: 'Categories', icon: FolderKanban },
@@ -1095,6 +1103,19 @@ export function AdminDashboardView() {
             </table>
           </div>
         </div>
+      )}
+
+      {/* TAB: PAID FEATURED ADS PANEL */}
+      {tab === 'paid' && (
+        <AdminPaidFeaturedTab
+          adminUid={firebaseUser.uid}
+          adminName={adminName}
+          paidAds={allPaidAds}
+          approvedUserAds={allAds}
+          categories={adminCats}
+          supportPhone={siteSettings.supportPhone}
+          notify={notify}
+        />
       )}
 
       {/* TAB: DEMO LISTINGS */}

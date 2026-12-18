@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Heart, ImageOff, Video } from 'lucide-react';
+import { Crown, Heart, ImageOff, Video } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { formatDetailsSummary } from '../data/categorySpecs';
 import { formatPKR, formatTimeAgo } from '../i18n/translations';
@@ -15,6 +15,7 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
   const [imgError, setImgError] = useState(false);
   const isFav = favoriteIds.includes(ad.id);
   const isDemoAd = Boolean(ad.isDemo || ad.isSample);
+  const isPaidFeatured = Boolean(ad.isPaidFeatured);
 
   const handleOpen = () => {
     if (onSelect) {
@@ -25,7 +26,13 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
   };
 
   return (
-    <article className="group bg-white border border-slate-200/90 rounded-2xl overflow-hidden flex flex-col shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:shadow-lg hover:shadow-slate-900/5 hover:border-emerald-300">
+    <article
+      className={`group bg-white rounded-2xl overflow-hidden flex flex-col shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:shadow-lg hover:shadow-slate-900/5 ${
+        isPaidFeatured
+          ? 'border-2 border-amber-400/90 hover:border-amber-500'
+          : 'border border-slate-200/90 hover:border-emerald-300'
+      }`}
+    >
       <div className="relative aspect-[4/3] bg-slate-100 overflow-hidden">
         {!imgError && ad.images?.[0] ? (
           <img
@@ -47,7 +54,13 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
         )}
 
         <div className="absolute top-2.5 left-2.5 flex flex-col items-start gap-1.5 pointer-events-none">
-          {isDemoAd && (
+          {isPaidFeatured && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-950/95 border border-amber-400/70 text-amber-200 text-[11px] font-bold tracking-wide shadow-xs">
+              <Crown className="w-3 h-3 text-amber-300" />
+              <span>{t('paidFeaturedBadge')}</span>
+            </span>
+          )}
+          {isDemoAd && !isPaidFeatured && (
             <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-amber-100/95 border border-amber-300 text-amber-950 text-[11px] font-bold tracking-wide shadow-xs">
               {t('previewNotice')}
             </span>
@@ -78,13 +91,13 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
           {/* Clean unboxed metadata kicker */}
           <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-1.5 truncate">
             <span className="font-semibold text-emerald-800 truncate">{ad.categoryName}</span>
-            {ad.featured && (
+            {isPaidFeatured && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-semibold text-amber-700">{t('featuredLabel')}</span>
+                <span className="font-bold text-amber-800">{t('paidFeaturedBadge')}</span>
               </>
             )}
-            {isDemoAd && (
+            {isDemoAd && !isPaidFeatured && (
               <>
                 <span aria-hidden="true">·</span>
                 <span className="font-semibold text-amber-800">{t('previewNotice')}</span>

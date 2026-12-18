@@ -295,6 +295,52 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidPaidFeaturedAd(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'description', 'categoryId', 'categoryName', 'subcategory',
+          'price', 'negotiable', 'condition', 'city', 'area', 'clientName', 'contactPhone',
+          'images', 'packageName', 'paidAmountPkr', 'durationDays', 'paymentMethod',
+          'isPaidFeatured', 'isActive', 'viewsCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'sourceAdId', 'title', 'description', 'categoryId', 'categoryName', 'subcategory',
+          'price', 'negotiable', 'condition', 'city', 'area', 'clientName', 'contactPhone',
+          'images', 'videoUrl', 'externalUrl', 'details', 'packageName', 'paidAmountPkr',
+          'durationDays', 'paymentMethod', 'paymentReference', 'expiresDate',
+          'isPaidFeatured', 'isActive', 'viewsCount', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        (!('sourceAdId' in data) || isValidId(data.sourceAdId)) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 4000 &&
+        isValidId(data.categoryId) &&
+        data.categoryName is string && data.categoryName.size() >= 2 && data.categoryName.size() <= 80 &&
+        data.subcategory is string && data.subcategory.size() >= 1 && data.subcategory.size() <= 80 &&
+        data.price is number && data.price >= 0 && data.price <= 10000000000 &&
+        data.negotiable is bool &&
+        data.condition in ['New', 'Used'] &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+        data.area is string && data.area.size() >= 2 && data.area.size() <= 100 &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 80 &&
+        data.contactPhone is string && data.contactPhone.size() >= 7 && data.contactPhone.size() <= 25 &&
+        data.images is list && data.images.size() >= 1 && data.images.size() <= 8 &&
+        data.images[0] is string && data.images[0].size() <= 600 &&
+        (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 600)) &&
+        (!('externalUrl' in data) || (data.externalUrl is string && data.externalUrl.size() <= 600 && data.externalUrl.matches('^https?://.*'))) &&
+        (!('details' in data) || isValidAdDetails(data.details)) &&
+        data.packageName is string && data.packageName.size() >= 2 && data.packageName.size() <= 60 &&
+        data.paidAmountPkr is number && data.paidAmountPkr >= 1 && data.paidAmountPkr <= 100000000 &&
+        data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 365 &&
+        data.paymentMethod is string && data.paymentMethod.size() >= 2 && data.paymentMethod.size() <= 40 &&
+        (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 80)) &&
+        (!('expiresDate' in data) || (data.expiresDate is string && data.expiresDate.size() <= 20)) &&
+        data.isPaidFeatured == true &&
+        data.isActive is bool &&
+        data.viewsCount is number && data.viewsCount >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidActivityLog(data) {
       return data.keys().hasAll(['id', 'actorId', 'actorName', 'action', 'targetType', 'targetId', 'summary', 'createdAt']) &&
         data.keys().hasOnly(['id', 'actorId', 'actorName', 'action', 'targetType', 'targetId', 'summary', 'createdAt']) &&
@@ -720,6 +766,30 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
 
       allow delete: if isValidId(demoId) && isAdmin();
+    }
+
+    // 13. Paid Featured Ads Panel (Strictly paid ads only, admin-managed)
+    match /paid_featured_ads/{paidAdId} {
+      allow get: if isValidId(paidAdId) && (existing().isActive == true || isAdmin());
+      allow list: if existing().isActive == true || isAdmin();
+
+      allow create: if isValidId(paidAdId) &&
+        isAdmin() &&
+        isValidPaidFeaturedAd(incoming()) &&
+        incoming().id == paidAdId &&
+        incoming().isPaidFeatured == true &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(paidAdId) &&
+        isAdmin() &&
+        isValidPaidFeaturedAd(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().isPaidFeatured == true &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(paidAdId) && isAdmin();
     }
   }
 }

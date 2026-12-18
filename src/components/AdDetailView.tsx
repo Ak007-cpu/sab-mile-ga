@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  Crown,
   ExternalLink,
   Flag,
   Heart,
@@ -20,8 +21,13 @@ import { SPEC_LABELS, type AdDetails } from '../data/categorySpecs';
 import { formatPKR, formatTimeAgo } from '../i18n/translations';
 import { db } from '../lib/firebase';
 import { getYouTubeEmbedUrl } from '../lib/videoUtils';
-import { demoAdToAdvertisement, getOrCreateChatThread, submitAdReport } from '../services/marketplaceService';
-import type { Advertisement, DemoAdvertisement, ReportReason } from '../types/marketplace';
+import {
+  demoAdToAdvertisement,
+  getOrCreateChatThread,
+  paidAdToAdvertisement,
+  submitAdReport,
+} from '../services/marketplaceService';
+import type { Advertisement, DemoAdvertisement, PaidFeaturedAd, ReportReason } from '../types/marketplace';
 import { AdCard } from './AdCard';
 
 const REPORT_REASONS: ReportReason[] = [
@@ -79,6 +85,11 @@ export function AdDetailView() {
           setAd(snap.data() as Advertisement);
           return;
         }
+        const paidSnap = await getDoc(doc(db, 'paid_featured_ads', selectedAdId));
+        if (paidSnap.exists()) {
+          setAd(paidAdToAdvertisement(paidSnap.data() as Partial<PaidFeaturedAd>, paidSnap.id));
+          return;
+        }
         const demoSnap = await getDoc(doc(db, 'demo_ads', selectedAdId));
         if (demoSnap.exists()) {
           setAd(demoAdToAdvertisement(demoSnap.data() as Partial<DemoAdvertisement>, demoSnap.id));
@@ -123,6 +134,7 @@ export function AdDetailView() {
   }
 
   const isDemoAd = Boolean(ad.isDemo || ad.isSample);
+  const isPaidFeatured = Boolean(ad.isPaidFeatured);
   const isFav = favoriteIds.includes(ad.id);
   const safeImages = Array.isArray(ad.images) ? ad.images.filter(Boolean) : [];
   const safePhone = isDemoAd ? '' : ad.contactPhone || '';
@@ -200,6 +212,24 @@ export function AdDetailView() {
         <ArrowLeft className="w-4 h-4" />
         <span>Back to listings</span>
       </button>
+
+      {isPaidFeatured && (
+        <div
+          role="status"
+          className="bg-amber-950 text-white rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <Crown className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-bold text-amber-200">{t('paidFeaturedBadge')}</p>
+              <p className="text-xs text-amber-100/85 mt-0.5">
+                {ad.paidPackageName || 'Paid Featured Placement'}
+                {ad.paidExpiresDate ? ` · Active until ${ad.paidExpiresDate}` : ''} — Verified Paid Sponsor
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {isDemoAd && (
         <div
@@ -481,21 +511,23 @@ export function AdDetailView() {
                   </a>
                 )}
 
-                <button
-                  type="button"
-                  disabled={startingChat}
-                  onClick={handleStartChat}
-                  className="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
-                >
-                  <MessageSquare className="w-4 h-4 text-emerald-700" />
-                  <span>{startingChat ? 'Opening chat...' : t('chatWithSeller')}</span>
-                </button>
+                {!isPaidFeatured && (
+                  <button
+                    type="button"
+                    disabled={startingChat}
+                    onClick={handleStartChat}
+                    className="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                  >
+                    <MessageSquare className="w-4 h-4 text-emerald-700" />
+                    <span>{startingChat ? 'Opening chat...' : t('chatWithSeller')}</span>
+                  </button>
+                )}
               </div>
             )}
 
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
               <span className="text-slate-400">Ad ID: {(ad.id || '').slice(0, 14)}</span>
-              {!isDemoAd && (
+              {!isDemoAd && !isPaidFeatured && (
                 <button
                   type="button"
                   onClick={() => {

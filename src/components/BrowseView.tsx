@@ -14,7 +14,7 @@ import { AdCard } from './AdCard';
 import { CategoryHdLogo } from './BrandLogo';
 
 export function BrowseView() {
-  const { lang, t, categories, siteSettings, liveAds, allVisibleAds, filters, setFilters, resetFilters } = useApp();
+  const { lang, t, categories, siteSettings, liveAds, paidFeaturedAds, allVisibleAds, filters, setFilters, resetFilters } = useApp();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const demosGloballyEnabled = siteSettings.demoListingsEnabled !== false;
 
@@ -42,7 +42,11 @@ export function BrowseView() {
   }, [activeSpecProfile]);
 
   const filteredAds = useMemo(() => {
-    const pool = demosGloballyEnabled && filters.includeSamples ? allVisibleAds : liveAds;
+    const pool = filters.featuredOnly
+      ? paidFeaturedAds
+      : demosGloballyEnabled && filters.includeSamples
+        ? allVisibleAds
+        : [...paidFeaturedAds, ...liveAds];
     const kw = filters.keyword.trim().toLowerCase();
     const minP = filters.minPrice ? Number(filters.minPrice) : null;
     const maxP = filters.maxPrice ? Number(filters.maxPrice) : null;
@@ -66,12 +70,14 @@ export function BrowseView() {
       if (minP !== null && Number.isFinite(minP) && ad.price < minP) return false;
       if (maxP !== null && Number.isFinite(maxP) && ad.price > maxP) return false;
       if (filters.condition !== 'All' && ad.condition !== filters.condition) return false;
-      if (filters.featuredOnly && !ad.featured) return false;
+      if (filters.featuredOnly && !ad.isPaidFeatured) return false;
       return true;
     });
 
-    // Requirement #9: Real user listings must ALWAYS have priority over demo listings
+    // Requirement #9: Real user & Paid Featured listings ALWAYS lead ahead of demo listings
     const sorted = [...matched].sort((a, b) => {
+      const aPaid = a.isPaidFeatured ? 1 : 0;
+      const bPaid = b.isPaidFeatured ? 1 : 0;
       const aDemo = a.isDemo || a.isSample ? 1 : 0;
       const bDemo = b.isDemo || b.isSample ? 1 : 0;
       if (aDemo !== bDemo) return aDemo - bDemo;
@@ -83,14 +89,16 @@ export function BrowseView() {
         return b.price - a.price;
       }
       if (filters.sort === 'featured') {
+        if (aPaid !== bPaid) return bPaid - aPaid;
         return Number(b.featured) - Number(a.featured);
       }
+      if (aPaid !== bPaid) return bPaid - aPaid;
       const aTime = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
       const bTime = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
       return bTime - aTime;
     });
     return sorted;
-  }, [allVisibleAds, liveAds, filters, demosGloballyEnabled]);
+  }, [allVisibleAds, liveAds, paidFeaturedAds, filters, demosGloballyEnabled]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -314,7 +322,7 @@ export function BrowseView() {
                   onChange={(e) => setFilters({ featuredOnly: e.target.checked })}
                   className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
                 />
-                <span>Featured Ads Only</span>
+                <span>Paid Featured Ads Only</span>
               </label>
 
               {demosGloballyEnabled && (

@@ -1,10 +1,24 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Download, ExternalLink, MapPin, Search, SlidersHorizontal, Smartphone } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Crown,
+  Download,
+  ExternalLink,
+  MapPin,
+  Phone,
+  Search,
+  SlidersHorizontal,
+  Smartphone,
+  X,
+} from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { PAKISTAN_CITIES } from '../data/categoriesAndCities';
-import { HERO_BANNER_IMAGE } from '../data/sampleAds';
+import { formatPKR } from '../i18n/translations';
+import { PAID_FEATURED_PACKAGES } from '../types/marketplace';
 import { AdCard } from './AdCard';
 import { CategoryHdLogo } from './BrandLogo';
+import { HeroShowcaseSlider } from './HeroShowcaseSlider';
 import { NewYearSlider } from './NewYearSlider';
 
 export function HomeView() {
@@ -18,6 +32,7 @@ export function HomeView() {
     banners,
     siteSettings,
     liveAds,
+    paidFeaturedAds,
     allVisibleAds,
     filters,
     setFilters,
@@ -28,6 +43,7 @@ export function HomeView() {
   const [heroCategory, setHeroCategory] = useState(filters.categoryId);
   const [heroCity, setHeroCity] = useState(selectedCity || filters.city);
   const [showAllCats, setShowAllCats] = useState(false);
+  const [paidBookingOpen, setPaidBookingOpen] = useState(false);
 
   const demosGloballyEnabled = siteSettings.demoListingsEnabled !== false;
   const showDemos = demosGloballyEnabled && filters.includeSamples;
@@ -37,9 +53,13 @@ export function HomeView() {
     return [...base].sort((a, b) => Number(Boolean(a.isDemo || a.isSample)) - Number(Boolean(b.isDemo || b.isSample)));
   }, [allVisibleAds, liveAds, showDemos]);
 
-  const featuredAds = useMemo(() => {
-    return visiblePool.filter((ad) => ad.featured).slice(0, 6);
-  }, [visiblePool]);
+  const paidPanelAds = useMemo(() => {
+    return paidFeaturedAds.slice(0, 6);
+  }, [paidFeaturedAds]);
+
+  const bookingPhone = (siteSettings.supportPhone || '03312268497').trim();
+  const bookingDigits = bookingPhone.replace(/[^0-9]/g, '');
+  const bookingWaNumber = bookingDigits.startsWith('0') ? `92${bookingDigits.slice(1)}` : bookingDigits;
 
   const latestLiveAds = useMemo(() => {
     return liveAds.slice(0, 6);
@@ -246,22 +266,7 @@ export function HomeView() {
             </div>
 
             <div className="lg:col-span-5">
-              <div className="relative h-full min-h-[240px] rounded-2xl overflow-hidden border border-white/80 shadow-xl shadow-emerald-950/10 bg-slate-100">
-                <img
-                  src={HERO_BANNER_IMAGE}
-                  alt="SAB MILE GA curated marketplace essentials"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent p-4">
-                  <p className="text-xs font-semibold text-white tracking-wide">
-                    Karachi · Lahore · Islamabad · Rawalpindi
-                  </p>
-                  <p className="text-[11px] text-emerald-200 mt-0.5">
-                    Mobiles, Cars, Bikes, Property &amp; Home Essentials in PKR
-                  </p>
-                </div>
-              </div>
+              <HeroShowcaseSlider />
             </div>
           </div>
         </div>
@@ -372,36 +377,78 @@ export function HomeView() {
         </section>
       )}
 
-      {/* Featured Advertisements */}
-      {featuredAds.length > 0 && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex items-center justify-between gap-4 mb-6">
+      {/* Exclusive Paid Featured Ads Panel (Paid Ads Only) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6">
+        <div className="bg-gradient-to-br from-amber-50/85 via-white to-amber-50/45 border border-amber-300/80 rounded-3xl p-5 sm:p-7 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
             <div className="flex items-center gap-3">
-              <span className="w-1.5 h-7 rounded-full bg-gradient-to-b from-amber-500 to-rose-500" aria-hidden="true" />
+              <div className="w-11 h-11 rounded-2xl bg-amber-950 text-amber-300 flex items-center justify-center shrink-0 shadow-xs">
+                <Crown className="w-5 h-5" />
+              </div>
               <div>
-                <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{t('featuredAds')}</h2>
-                <p className="text-xs text-slate-500 mt-0.5">Handpicked listings promoted across Pakistan</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{t('featuredAds')}</h2>
+                  <span className="px-2 py-0.5 rounded-md bg-amber-950 text-amber-200 text-[11px] font-bold uppercase tracking-wider">
+                    Paid Only
+                  </span>
+                </div>
+                <p className={`text-xs text-slate-600 mt-0.5 ${lang === 'ur' ? 'font-urdu' : ''}`}>
+                  {t('paidPanelSubtitle')}
+                </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setFilters({ featuredOnly: true });
-                navigate('browse');
-              }}
-              className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-800 hover:underline whitespace-nowrap"
-            >
-              <span>View all</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPaidBookingOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-950 hover:bg-amber-900 text-amber-100 text-xs font-bold transition-colors whitespace-nowrap"
+              >
+                <Crown className="w-3.5 h-3.5 text-amber-300" />
+                <span>{t('bookPaidSlot')}</span>
+              </button>
+              {paidFeaturedAds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilters({ featuredOnly: true });
+                    navigate('browse');
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-amber-300 bg-white hover:bg-amber-50 text-xs font-semibold text-amber-950 whitespace-nowrap"
+                >
+                  <span>View all ({paidFeaturedAds.length})</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {featuredAds.map((ad) => (
-              <AdCard key={ad.id} ad={ad} />
-            ))}
-          </div>
-        </section>
-      )}
+
+          {paidPanelAds.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {paidPanelAds.map((ad) => (
+                <AdCard key={ad.id} ad={ad} />
+              ))}
+            </div>
+          ) : (
+            <div className="bg-white/95 border border-amber-200 rounded-2xl p-8 text-center">
+              <p className="text-sm font-bold text-slate-900 mb-1">
+                {lang === 'ur' ? 'پیڈ فیچرڈ پینل دستیاب ہے' : 'Exclusive Paid Featured Panel'}
+              </p>
+              <p className="text-xs text-slate-600 max-w-xl mx-auto mb-4 leading-relaxed">
+                {t('paidOnlyNotice')} Showcase your business, vehicle, property, or electronics at the very top of SAB MILE GA.
+              </p>
+              <button
+                type="button"
+                onClick={() => setPaidBookingOpen(true)}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-950 hover:bg-amber-900 text-white text-xs font-bold"
+              >
+                <Crown className="w-3.5 h-3.5 text-amber-300" />
+                <span>{t('bookPaidSlot')}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* Latest Live Approved Ads (clearly separated from preview samples) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
@@ -537,6 +584,90 @@ export function HomeView() {
             </div>
           </section>
         )}
+
+      {/* Modal: Paid Featured Slot Packages & Booking */}
+      {paidBookingOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-2xl p-6 space-y-5 my-auto">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-3">
+              <div>
+                <div className="flex items-center gap-2 text-amber-800 text-xs font-bold uppercase tracking-wider">
+                  <Crown className="w-4 h-4" />
+                  <span>Paid Featured Panel Packages</span>
+                </div>
+                <h3 className="text-lg font-bold text-slate-900 mt-0.5">Book a Paid Featured Advertisement Slot</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Only verified Paid Ads appear in the homepage Featured Panel above free &amp; demo listings.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPaidBookingOpen(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {PAID_FEATURED_PACKAGES.map((pkg) => (
+                <div
+                  key={pkg.id}
+                  className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <p className="text-xs font-bold text-amber-900 uppercase">{pkg.badgeText}</p>
+                    <p className="text-sm font-bold text-slate-900 mt-1">{pkg.name}</p>
+                    <p className="text-2xl font-extrabold text-amber-950 tabular-nums mt-2">{formatPKR(pkg.pricePkr)}</p>
+                  </div>
+                  <ul className="space-y-1 text-[11px] text-slate-700">
+                    <li className="flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                      <span>Top Paid Featured Panel</span>
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                      <span>Priority Search Placement</span>
+                    </li>
+                    <li className="flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                      <span>Direct Call &amp; WhatsApp</span>
+                    </li>
+                  </ul>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+              <p className="text-xs font-bold text-slate-900">How to Activate Your Paid Featured Ad:</p>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Send your product photos, title, price, city, and EasyPaisa / JazzCash / Bank receipt directly to our Paid Ads desk ({bookingPhone}). Admin verifies payment and publishes your Paid Featured Ad immediately.
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href={`tel:${bookingPhone}`}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>Call Booking Desk ({bookingPhone})</span>
+                </a>
+                {bookingWaNumber && (
+                  <a
+                    href={`https://wa.me/${bookingWaNumber}?text=${encodeURIComponent(
+                      'Assalam-o-Alaikum, I want to book a Paid Featured Ad slot on SAB MILE GA.'
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-950 hover:bg-amber-900 text-amber-100 text-xs font-bold"
+                  >
+                    <span>WhatsApp for Paid Booking</span>
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

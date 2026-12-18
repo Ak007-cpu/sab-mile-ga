@@ -131,6 +131,12 @@ export interface Advertisement {
   isActive?: boolean;
   isSample?: boolean;
   sampleDateLabel?: string;
+  // Paid Featured Panel flags
+  isPaidFeatured?: boolean;
+  paidPackageName?: string;
+  paidAmountPkr?: number;
+  paidExpiresDate?: string;
+  sourceAdId?: string;
 }
 
 export interface DemoAdvertisement {
@@ -152,6 +158,54 @@ export interface DemoAdvertisement {
   isActive: boolean;
   featured: boolean;
   isDemo: true;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type PaidPaymentMethod = 'EasyPaisa' | 'JazzCash' | 'Bank Transfer' | 'Cash' | 'Card';
+
+export interface PaidFeaturedPackage {
+  id: string;
+  name: string;
+  durationDays: number;
+  pricePkr: number;
+  badgeText: string;
+}
+
+export const PAID_FEATURED_PACKAGES: PaidFeaturedPackage[] = [
+  { id: 'starter_7', name: 'Starter Featured (7 Days)', durationDays: 7, pricePkr: 1500, badgeText: '7 Days Top Panel' },
+  { id: 'growth_15', name: 'Growth Featured (15 Days)', durationDays: 15, pricePkr: 2800, badgeText: '15 Days Priority' },
+  { id: 'business_30', name: 'Business VIP (30 Days)', durationDays: 30, pricePkr: 5000, badgeText: '30 Days VIP Slot' },
+];
+
+export interface PaidFeaturedAd {
+  id: string;
+  sourceAdId?: string;
+  title: string;
+  description: string;
+  categoryId: string;
+  categoryName: string;
+  subcategory: string;
+  price: number;
+  negotiable: boolean;
+  condition: AdCondition;
+  city: string;
+  area: string;
+  clientName: string;
+  contactPhone: string;
+  images: string[];
+  videoUrl?: string;
+  externalUrl?: string;
+  details?: AdDetails;
+  packageName: string;
+  paidAmountPkr: number;
+  durationDays: number;
+  paymentMethod: string;
+  paymentReference?: string;
+  expiresDate?: string;
+  isPaidFeatured: true;
+  isActive: boolean;
+  viewsCount: number;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
