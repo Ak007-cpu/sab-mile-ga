@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Heart, ImageOff } from 'lucide-react';
+import { Heart, ImageOff, Video } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { formatDetailsSummary } from '../data/categorySpecs';
 import { formatPKR, formatTimeAgo } from '../i18n/translations';
 import type { Advertisement } from '../types/marketplace';
 
@@ -23,7 +24,7 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
   };
 
   return (
-    <article className="group bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col transition-transform duration-150 hover:-translate-y-0.5 hover:border-slate-300">
+    <article className="group bg-white border border-slate-200/90 rounded-2xl overflow-hidden flex flex-col shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:shadow-lg hover:shadow-slate-900/5 hover:border-emerald-300">
       <div className="relative aspect-[4/3] bg-slate-100 overflow-hidden">
         {!imgError && ad.images?.[0] ? (
           <img
@@ -32,7 +33,7 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
             referrerPolicy="no-referrer"
             onClick={handleOpen}
             onError={() => setImgError(true)}
-            className="w-full h-full object-cover cursor-pointer transition-transform duration-300 group-hover:scale-[1.02]"
+            className="w-full h-full object-cover cursor-pointer transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (
           <div
@@ -44,6 +45,13 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
           </div>
         )}
 
+        {ad.videoUrl && (
+          <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900/80 text-white text-[11px] font-medium pointer-events-none">
+            <Video className="w-3 h-3" />
+            <span>Video</span>
+          </div>
+        )}
+
         <button
           type="button"
           onClick={(e) => {
@@ -51,7 +59,7 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
             toggleFavorite(ad.id);
           }}
           aria-label={isFav ? 'Remove from favorites' : 'Save to favorites'}
-          className="absolute top-2.5 right-2.5 w-10 h-10 rounded-full bg-white/95 border border-slate-200 flex items-center justify-center text-slate-700 hover:text-rose-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+          className="absolute top-2.5 right-2.5 w-10 h-10 rounded-full bg-white/95 border border-slate-200 shadow-xs flex items-center justify-center text-slate-700 hover:text-rose-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
         >
           <Heart className={`w-4 h-4 ${isFav ? 'fill-rose-600 text-rose-600' : ''}`} />
         </button>
@@ -61,7 +69,7 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
         <div>
           {/* Clean unboxed metadata kicker */}
           <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-1.5 truncate">
-            <span className="font-medium text-slate-700 truncate">{ad.categoryName}</span>
+            <span className="font-semibold text-emerald-800 truncate">{ad.categoryName}</span>
             {ad.featured && (
               <>
                 <span aria-hidden="true">·</span>
@@ -76,15 +84,20 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
             )}
           </div>
 
-          <h3 className="text-[15px] font-semibold text-slate-900 leading-snug line-clamp-2 mb-2 group-hover:text-emerald-800 transition-colors">
+          <h3 className="text-[15px] font-bold text-slate-900 leading-snug line-clamp-2 mb-1.5 group-hover:text-emerald-800 transition-colors">
             {ad.title}
           </h3>
+          {ad.details && formatDetailsSummary(ad.details).length > 0 && (
+            <p className="text-xs text-slate-600 truncate mb-2">
+              {formatDetailsSummary(ad.details).join(' · ')}
+            </p>
+          )}
         </div>
 
-        <div className="pt-2 border-t border-slate-100">
+        <div className="pt-2.5 border-t border-slate-100">
           <div className="flex items-baseline justify-between gap-2 mb-1">
-            <span className="text-base font-bold text-slate-900 tabular-nums">{formatPKR(ad.price)}</span>
-            {ad.negotiable && <span className="text-xs text-emerald-700 font-medium">{t('negotiable')}</span>}
+            <span className="text-lg font-extrabold text-emerald-950 tabular-nums">{formatPKR(ad.price)}</span>
+            {ad.negotiable && <span className="text-xs text-emerald-700 font-semibold">{t('negotiable')}</span>}
           </div>
           <div className="flex items-center gap-1.5 text-xs text-slate-500 truncate">
             <span className="truncate">

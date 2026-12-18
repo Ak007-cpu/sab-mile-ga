@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -16,6 +17,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
+import type { AdDetails } from '../data/categorySpecs';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
@@ -68,6 +70,7 @@ function normalizeAd(raw: Partial<Advertisement>, fallbackId: string): Advertise
     images: Array.isArray(raw.images) ? raw.images.filter((u): u is string => typeof u === 'string' && u.length > 0) : [],
     videoUrl: raw.videoUrl,
     externalUrl: raw.externalUrl,
+    details: raw.details && typeof raw.details === 'object' ? (raw.details as AdDetails) : undefined,
     status: raw.status === 'approved' || raw.status === 'rejected' || raw.status === 'sold' ? raw.status : 'pending',
     featured: Boolean(raw.featured),
     rejectionReason: raw.rejectionReason,
@@ -80,15 +83,25 @@ function normalizeAd(raw: Partial<Advertisement>, fallbackId: string): Advertise
 }
 
 function normalizeCategory(raw: Partial<Category>, fallbackId: string): Category {
+  const id = raw.id || fallbackId;
   const name = raw.name || 'Category';
+  let subcategories = Array.isArray(raw.subcategories)
+    ? raw.subcategories.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+    : [];
+  if (id === 'vehicles') {
+    const requiredVehSubs = ['Cars', 'Motorcycles & Bikes'];
+    for (const reqSub of requiredVehSubs.reverse()) {
+      if (!subcategories.some((s) => s.toLowerCase() === reqSub.toLowerCase())) {
+        subcategories = [reqSub, ...subcategories];
+      }
+    }
+  }
   return {
-    id: raw.id || fallbackId,
+    id,
     name,
     nameUr: raw.nameUr || name,
     iconName: raw.iconName || 'Package',
-    subcategories: Array.isArray(raw.subcategories)
-      ? raw.subcategories.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-      : [],
+    subcategories,
     order: typeof raw.order === 'number' && Number.isFinite(raw.order) ? raw.order : 99,
     isActive: raw.isActive !== false,
     createdAt: raw.createdAt,
@@ -323,6 +336,7 @@ export async function createAdvertisement(
     images: string[];
     videoUrl?: string;
     externalUrl?: string;
+    details?: AdDetails;
     featured?: boolean;
   }
 ): Promise<Advertisement> {
@@ -384,6 +398,9 @@ export async function createAdvertisement(
 
   if (owner.photoURL?.trim()) payload.ownerPhoto = clampStr(owner.photoURL, FIELD_LIMITS.URL_MAX);
   if (input.videoUrl?.trim()) payload.videoUrl = clampStr(input.videoUrl, FIELD_LIMITS.URL_MAX);
+  if (input.details && Object.keys(input.details).length > 0) {
+    payload.details = input.details;
+  }
   if (owner.isAdmin && /^https?:\/\//i.test(trimmedExtUrl)) {
     payload.externalUrl = trimmedExtUrl;
   }
@@ -430,6 +447,7 @@ export async function updateAdvertisementByOwner(
     contactPhone: string;
     images: string[];
     videoUrl?: string;
+    details?: AdDetails;
   }
 ): Promise<void> {
   const path = `ads/${adId}`;
@@ -454,6 +472,14 @@ export async function updateAdvertisementByOwner(
 
   if (input.videoUrl?.trim()) {
     updates.videoUrl = clampStr(input.videoUrl, FIELD_LIMITS.URL_MAX);
+  } else {
+    updates.videoUrl = deleteField();
+  }
+
+  if (input.details && Object.keys(input.details).length > 0) {
+    updates.details = input.details;
+  } else {
+    updates.details = deleteField();
   }
 
   try {

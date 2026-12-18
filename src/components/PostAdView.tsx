@@ -2,9 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ImagePlus, Loader2, Trash2, Video } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { PAKISTAN_CITIES } from '../data/categoriesAndCities';
+import type { AdDetails } from '../data/categorySpecs';
 import { uploadMarketplaceMedia } from '../lib/mediaUpload';
+import { getYouTubeEmbedUrl, isValidAdVideoUrl } from '../lib/videoUtils';
 import { createAdvertisement, updateAdvertisementByOwner } from '../services/marketplaceService';
 import { FIELD_LIMITS } from '../types/marketplace';
+import { CategorySpecsFields, sanitizeAdDetails } from './CategorySpecsFields';
 
 export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
   const {
@@ -32,9 +35,12 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
   const [contactPhone, setContactPhone] = useState(userPrivate?.phone || '+92');
   const [images, setImages] = useState<string[]>([]);
   const [videoUrl, setVideoUrl] = useState('');
+  const [videoLinkInput, setVideoLinkInput] = useState('');
+  const [details, setDetails] = useState<AdDetails>({});
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadProgressText, setUploadProgressText] = useState('');
   const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [videoUploadPercent, setVideoUploadPercent] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const phonePrefilledRef = useRef(false);
@@ -61,6 +67,8 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
       setContactPhone(editingAd.contactPhone || '+92');
       setImages(Array.isArray(editingAd.images) ? editingAd.images : []);
       setVideoUrl(editingAd.videoUrl || '');
+      setVideoLinkInput(editingAd.videoUrl && /^https?:\/\//i.test(editingAd.videoUrl) ? editingAd.videoUrl : '');
+      setDetails(editingAd.details ? { ...editingAd.details } : {});
     }
   }, [isEditing, editingAd, categories]);
 
@@ -186,17 +194,35 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
     if (!file) return;
     setFormError('');
     setUploadingVideo(true);
+    setVideoUploadPercent(0);
     try {
-      const url = await uploadMarketplaceMedia(file, 'ads');
+      const url = await uploadMarketplaceMedia(file, 'ads', (pct) => setVideoUploadPercent(pct));
       setVideoUrl(url);
+      setVideoLinkInput('');
       notify('Video uploaded successfully.', 'success');
     } catch (err) {
       const msg = formatSubmissionError(err);
       showValidationError(msg);
     } finally {
       setUploadingVideo(false);
+      setVideoUploadPercent(0);
       e.target.value = '';
     }
+  };
+
+  const handleAttachVideoLink = () => {
+    const clean = videoLinkInput.trim();
+    if (!clean) {
+      setVideoUrl('');
+      return;
+    }
+    if (!/^https?:\/\//i.test(clean) || clean.length > FIELD_LIMITS.URL_MAX) {
+      showValidationError('Please enter a valid https:// video link (YouTube, Shorts, or direct MP4 URL).');
+      return;
+    }
+    setFormError('');
+    setVideoUrl(clean);
+    notify('Video link attached to advertisement.', 'success');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -212,6 +238,12 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
     const cleanDesc = description.trim();
     const cleanPhone = contactPhone.trim();
     const numericPrice = Number(price);
+    const resolvedVideoUrl = videoUrl.trim() || videoLinkInput.trim();
+
+    if (resolvedVideoUrl && !isValidAdVideoUrl(resolvedVideoUrl)) {
+      showValidationError('Video URL must be an uploaded video or a valid https:// link.');
+      return;
+    }
 
     if (cleanTitle.length < FIELD_LIMITS.AD_TITLE_MIN) {
       showValidationError('Advertisement title must be at least 3 characters.');
@@ -256,7 +288,8 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
         area,
         contactPhone: cleanPhone,
         images,
-        videoUrl: videoUrl.trim() || undefined,
+        videoUrl: resolvedVideoUrl || undefined,
+        details: sanitizeAdDetails(details),
       };
 
       if (isEditing && editingAd) {
@@ -350,6 +383,7 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
                 setCategoryId(nextId);
                 const found = categories.find((c) => c.id === nextId);
                 setSubcategory(found?.subcategories?.[0] || 'General');
+                setDetails({});
               }}
               className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
             >
@@ -376,6 +410,14 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
             </select>
           </div>
         </div>
+
+        {/* Dynamic OLX-style Specifications (Cars, Bikes, Vehicles, Mobiles) */}
+        <CategorySpecsFields
+          categoryId={currentCategory?.id || categoryId}
+          subcategory={subcategory}
+          details={details}
+          onChange={setDetails}
+        />
 
         {/* Condition & Negotiable */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
@@ -533,32 +575,96 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
           </div>
         </div>
 
-        {/* Optional Video Upload */}
-        <div className="space-y-2">
-          <label className="block text-xs font-semibold text-slate-700">{t('videoLabel')}</label>
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
-              {uploadingVideo ? <Loader2 className="w-4 h-4 animate-spin" /> : <Video className="w-4 h-4" />}
-              <span>{uploadingVideo ? 'Uploading video...' : 'Upload Video (max 15 MB)'}</span>
+        {/* Optional Product Video Upload or Link */}
+        <div className="space-y-3 p-4 rounded-xl border border-slate-200 bg-slate-50/70">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+              <Video className="w-4 h-4 text-emerald-700" />
+              <span>{t('videoLabel')}</span>
+            </label>
+            {videoUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  setVideoUrl('');
+                  setVideoLinkInput('');
+                }}
+                className="text-xs text-rose-700 hover:underline font-semibold"
+              >
+                Remove Video
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+            <label className="sm:col-span-5 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border-2 border-dashed border-slate-300 hover:border-emerald-600 bg-white text-xs font-semibold text-slate-700 hover:text-emerald-800 cursor-pointer transition-colors">
+              {uploadingVideo ? <Loader2 className="w-4 h-4 animate-spin text-emerald-700" /> : <Video className="w-4 h-4" />}
+              <span>
+                {uploadingVideo
+                  ? `Uploading${videoUploadPercent > 0 ? ` ${videoUploadPercent}%` : '...'}`
+                  : videoUrl
+                  ? 'Replace Video File'
+                  : 'Upload Video (Max 25 MB)'}
+              </span>
               <input
                 type="file"
-                accept="video/mp4,video/webm,video/quicktime"
+                accept="video/*"
                 disabled={uploadingVideo}
                 onChange={handleVideoFile}
                 className="sr-only"
               />
             </label>
-            {videoUrl && (
+
+            <div className="sm:col-span-7 flex items-center gap-2">
+              <input
+                type="url"
+                value={videoLinkInput}
+                onChange={(e) => setVideoLinkInput(e.target.value)}
+                maxLength={FIELD_LIMITS.URL_MAX}
+                placeholder="Or paste YouTube / Shorts / MP4 link (https://...)"
+                className="flex-1 px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
               <button
                 type="button"
-                onClick={() => setVideoUrl('')}
-                className="text-xs text-rose-700 hover:underline font-medium"
+                onClick={handleAttachVideoLink}
+                className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 shrink-0"
               >
-                Remove attached video
+                Attach
               </button>
-            )}
+            </div>
           </div>
-          {videoUrl && <video controls src={videoUrl} className="w-full max-h-56 rounded-xl bg-black mt-2" />}
+
+          {uploadingVideo && (
+            <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+              <div
+                className="bg-emerald-700 h-2 transition-all duration-150"
+                style={{ width: `${Math.max(8, videoUploadPercent)}%` }}
+              />
+            </div>
+          )}
+
+          {videoUrl && (() => {
+            const ytEmbed = getYouTubeEmbedUrl(videoUrl);
+            return ytEmbed ? (
+              <div className="aspect-video w-full rounded-xl overflow-hidden bg-black mt-2">
+                <iframe
+                  src={ytEmbed}
+                  title="Product video preview"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  className="w-full h-full border-0"
+                />
+              </div>
+            ) : (
+              <video
+                controls
+                playsInline
+                preload="metadata"
+                src={videoUrl}
+                className="w-full max-h-60 rounded-xl bg-black mt-2"
+              />
+            );
+          })()}
         </div>
 
         {formError && (

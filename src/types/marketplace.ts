@@ -1,3 +1,5 @@
+import type { AdDetails } from '../data/categorySpecs';
+
 export type Language = 'en' | 'ur';
 
 export type AdCondition = 'New' | 'Used';
@@ -117,6 +119,7 @@ export interface Advertisement {
   images: string[];
   videoUrl?: string;
   externalUrl?: string;
+  details?: AdDetails;
   status: AdStatus;
   featured: boolean;
   rejectionReason?: string;

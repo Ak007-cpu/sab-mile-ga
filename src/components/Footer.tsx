@@ -7,11 +7,12 @@ export function Footer() {
   const { lang, t, categories, siteSettings, navigate } = useApp();
 
   return (
-    <footer className="bg-white border-t border-slate-200 mt-16">
+    <footer className="bg-gradient-to-b from-white to-slate-100/80 border-t border-slate-200 mt-16">
+      <div className="h-0.5 w-full bg-gradient-to-r from-emerald-600/70 via-teal-500/70 to-amber-500/70" aria-hidden="true" />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-          <div className="space-y-3">
-            <BrandLogo showUrdu={lang === 'ur'} />
+          <div className="space-y-3.5">
+            <BrandLogo showUrdu={lang === 'ur'} size="footer" />
             <p className="text-xs text-slate-600 leading-relaxed">
               Pakistan&apos;s community classifieds marketplace for verified buyers and sellers across Karachi, Lahore,
               Islamabad, Rawalpindi, and nationwide.

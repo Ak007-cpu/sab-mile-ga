@@ -89,6 +89,34 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidAdDetails(d) {
+      return d is map &&
+        d.keys().size() <= 17 &&
+        d.keys().hasOnly([
+          'make', 'model', 'year', 'mileage', 'fuel', 'transmission',
+          'registeredIn', 'assembly', 'color', 'documents',
+          'engineCc', 'ignition',
+          'ptaStatus', 'storage', 'ram', 'boxAccessories', 'batteryHealth'
+        ]) &&
+        (!('make' in d) || (d.make is string && d.make.size() <= 60)) &&
+        (!('model' in d) || (d.model is string && d.model.size() <= 80)) &&
+        (!('year' in d) || (d.year is string && d.year.size() <= 20)) &&
+        (!('mileage' in d) || (d.mileage is string && d.mileage.size() <= 40)) &&
+        (!('fuel' in d) || (d.fuel is string && d.fuel.size() <= 40)) &&
+        (!('transmission' in d) || (d.transmission is string && d.transmission.size() <= 40)) &&
+        (!('registeredIn' in d) || (d.registeredIn is string && d.registeredIn.size() <= 60)) &&
+        (!('assembly' in d) || (d.assembly is string && d.assembly.size() <= 40)) &&
+        (!('color' in d) || (d.color is string && d.color.size() <= 40)) &&
+        (!('documents' in d) || (d.documents is string && d.documents.size() <= 80)) &&
+        (!('engineCc' in d) || (d.engineCc is string && d.engineCc.size() <= 30)) &&
+        (!('ignition' in d) || (d.ignition is string && d.ignition.size() <= 40)) &&
+        (!('ptaStatus' in d) || (d.ptaStatus is string && d.ptaStatus.size() <= 60)) &&
+        (!('storage' in d) || (d.storage is string && d.storage.size() <= 30)) &&
+        (!('ram' in d) || (d.ram is string && d.ram.size() <= 30)) &&
+        (!('boxAccessories' in d) || (d.boxAccessories is string && d.boxAccessories.size() <= 80)) &&
+        (!('batteryHealth' in d) || (d.batteryHealth is string && d.batteryHealth.size() <= 60));
+    }
+
     function isValidAd(data) {
       return data.keys().hasAll([
           'id', 'ownerId', 'ownerName', 'title', 'description', 'categoryId',
@@ -99,7 +127,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'ownerId', 'ownerName', 'ownerPhoto', 'title', 'description',
           'categoryId', 'categoryName', 'subcategory', 'price', 'negotiable',
-          'condition', 'city', 'area', 'contactPhone', 'images', 'videoUrl', 'externalUrl',
+          'condition', 'city', 'area', 'contactPhone', 'images', 'videoUrl', 'externalUrl', 'details',
           'status', 'featured', 'rejectionReason', 'viewsCount', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -121,6 +149,7 @@ service cloud.firestore {
         data.images[0] is string && data.images[0].size() <= 600 &&
         (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 600)) &&
         (!('externalUrl' in data) || (data.externalUrl is string && data.externalUrl.size() <= 600 && data.externalUrl.matches('^https?://.*'))) &&
+        (!('details' in data) || isValidAdDetails(data.details)) &&
         data.status in ['pending', 'approved', 'rejected', 'sold'] &&
         data.featured is bool &&
         (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300)) &&
@@ -258,7 +287,7 @@ service cloud.firestore {
         data.keys().hasOnly(['id', 'ownerId', 'contentType', 'dataBase64', 'createdAt']) &&
         isValidId(data.id) &&
         isValidId(data.ownerId) &&
-        data.contentType is string && data.contentType in ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] &&
+        data.contentType is string && data.contentType in ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'] &&
         data.dataBase64 is string && data.dataBase64.size() >= 10 && data.dataBase64.size() <= 650000 &&
         data.createdAt is timestamp;
     }
@@ -416,7 +445,7 @@ service cloud.firestore {
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'title', 'description', 'categoryId', 'categoryName', 'subcategory',
                   'price', 'negotiable', 'condition', 'city', 'area', 'contactPhone',
-                  'images', 'videoUrl', 'status', 'updatedAt'
+                  'images', 'videoUrl', 'details', 'status', 'updatedAt'
                 ])
               ) ||
               // Action: Owner marks an approved ad as sold

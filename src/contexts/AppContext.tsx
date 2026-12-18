@@ -40,6 +40,7 @@ export interface SearchFilters {
   keyword: string;
   categoryId: string;
   subcategory: string;
+  make: string;
   city: string;
   area: string;
   minPrice: string;
@@ -60,6 +61,7 @@ const DEFAULT_FILTERS: SearchFilters = {
   keyword: '',
   categoryId: '',
   subcategory: '',
+  make: '',
   city: '',
   area: '',
   minPrice: '',
@@ -340,7 +342,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setActiveChatId(opts.chatId);
       }
       if (opts?.categoryId !== undefined) {
-        setFiltersState((prev) => ({ ...prev, categoryId: opts.categoryId || '', subcategory: '' }));
+        setFiltersState((prev) => ({ ...prev, categoryId: opts.categoryId || '', subcategory: '', make: '' }));
       }
 
       let targetUrl = '/';

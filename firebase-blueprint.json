@@ -231,6 +231,10 @@
           "type": "string",
           "maxLength": 600
         },
+        "details": {
+          "type": "object",
+          "description": "Structured category-specific specifications (car/bike/mobile make, model, year, registration, fuel, PTA status, etc.)."
+        },
         "status": {
           "type": "string",
           "enum": ["pending", "approved", "rejected", "sold"]
@@ -662,7 +666,7 @@
     },
     "MediaAsset": {
       "title": "MediaAsset",
-      "description": "Compressed marketplace image stored persistently in Firestore for reliable delivery across deployments.",
+      "description": "Compressed marketplace photo or short clip stored persistently in Firestore for reliable delivery across deployments.",
       "type": "object",
       "properties": {
         "id": {

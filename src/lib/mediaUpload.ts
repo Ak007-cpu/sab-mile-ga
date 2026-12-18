@@ -13,8 +13,22 @@ const ALLOWED_IMAGE_TYPES = new Set([
   'image/heic',
   'image/heif',
 ]);
-const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
-const PERSISTENT_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const ALLOWED_VIDEO_TYPES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/x-m4v',
+  'video/3gpp',
+  'video/x-matroska',
+]);
+const PERSISTENT_MEDIA_MIMES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'video/mp4',
+  'video/webm',
+]);
 
 function getFileExtension(name: string): string {
   return name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || '';
@@ -29,9 +43,9 @@ function isImageFile(file: File): boolean {
 
 function isVideoFile(file: File): boolean {
   const mime = (file.type || '').toLowerCase();
-  if (ALLOWED_VIDEO_TYPES.has(mime)) return true;
+  if (mime.startsWith('video/') || ALLOWED_VIDEO_TYPES.has(mime)) return true;
   const ext = getFileExtension(file.name);
-  return ['mp4', 'webm', 'mov'].includes(ext);
+  return ['mp4', 'webm', 'mov', 'm4v', '3gp', 'mkv'].includes(ext);
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
@@ -122,7 +136,7 @@ function blobToBase64(blob: Blob): Promise<string> {
       const commaIdx = result.indexOf(',');
       resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
     };
-    reader.onerror = () => reject(new Error('Could not read image data.'));
+    reader.onerror = () => reject(new Error('Could not read file data.'));
     reader.readAsDataURL(blob);
   });
 }
@@ -147,36 +161,61 @@ async function postMediaToServer(
   uploadBlob: Blob,
   fileName: string,
   contentType: string,
-  idToken: string
-): Promise<Response> {
+  idToken: string,
+  onProgress?: (percent: number) => void
+): Promise<{ status: number; ok: boolean; url?: string; error?: string }> {
   const formData = new FormData();
   const uploadFile = new File([uploadBlob], fileName, { type: contentType });
   formData.append('file', uploadFile);
 
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), 30000) : null;
-  try {
-    return await fetch('/api/upload', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: formData,
-      ...(controller ? { signal: controller.signal } : {}),
+  if (typeof XMLHttpRequest !== 'undefined') {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/upload');
+      xhr.timeout = 90000;
+      xhr.setRequestHeader('Authorization', `Bearer ${idToken}`);
+
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable && onProgress) {
+          onProgress(Math.min(99, Math.round((evt.loaded / evt.total) * 100)));
+        }
+      };
+
+      xhr.onload = () => {
+        let parsed: { url?: string; error?: string } = {};
+        try {
+          parsed = JSON.parse(xhr.responseText || '{}') as { url?: string; error?: string };
+        } catch {
+          parsed = {};
+        }
+        resolve({
+          status: xhr.status,
+          ok: xhr.status >= 200 && xhr.status < 300,
+          url: parsed.url,
+          error: parsed.error,
+        });
+      };
+
+      xhr.ontimeout = () =>
+        reject(new Error('Upload timed out. Please try a smaller file or check your connection.'));
+      xhr.onerror = () => reject(new Error('Network error during upload.'));
+      xhr.send(formData);
     });
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      throw new Error('Upload timed out. Please try a smaller photo or check your connection.');
-    }
-    throw err;
-  } finally {
-    if (timer) clearTimeout(timer);
   }
+
+  const resp = await fetch('/api/upload', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${idToken}` },
+    body: formData,
+  });
+  const payload = (await resp.json().catch(() => ({}))) as { url?: string; error?: string };
+  return { status: resp.status, ok: resp.ok, url: payload.url, error: payload.error };
 }
 
 export async function uploadMarketplaceMedia(
   file: File,
-  folder: 'ads' | 'avatars' = 'ads'
+  folder: 'ads' | 'avatars' = 'ads',
+  onProgress?: (percent: number) => void
 ): Promise<string> {
   const user = auth.currentUser;
   if (!user) {
@@ -186,7 +225,7 @@ export async function uploadMarketplaceMedia(
   const isVideo = isVideoFile(file);
   const isImage = !isVideo && isImageFile(file);
   if (!isImage && !isVideo) {
-    throw new Error('Unsupported file format. Upload JPEG, PNG, WebP images or MP4/WebM video.');
+    throw new Error('Unsupported file format. Upload JPEG, PNG, WebP images or MP4/MOV/WebM video.');
   }
   if (folder === 'avatars' && !isImage) {
     throw new Error('Profile photo must be a JPEG, PNG, or WebP image.');
@@ -204,53 +243,60 @@ export async function uploadMarketplaceMedia(
     if (uploadBlob.size > 6 * 1024 * 1024) {
       throw new Error('Image size must be under 6 MB.');
     }
-
-    // Primary for images: store compressed photo persistently in Firestore /media/{mediaId}
-    if (PERSISTENT_IMAGE_MIMES.has(contentType) && uploadBlob.size <= 450 * 1024) {
-      try {
-        const dataBase64 = await blobToBase64(uploadBlob);
-        if (dataBase64.length >= 10 && dataBase64.length <= 650000) {
-          const mediaId = `med_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-          await setDoc(doc(db, 'media', mediaId), {
-            id: mediaId,
-            ownerId: user.uid,
-            contentType,
-            dataBase64,
-            createdAt: serverTimestamp(),
-          });
-          return `/api/media/${mediaId}`;
-        }
-      } catch {
-        // Fall through to server /api/upload if Firestore media save fails
-      }
+  } else {
+    if (safeExt === 'mov' && !contentType) contentType = 'video/quicktime';
+    if (safeExt === 'mp4' && (!contentType || contentType === 'application/octet-stream')) contentType = 'video/mp4';
+    if (safeExt === 'webm' && (!contentType || contentType === 'application/octet-stream')) contentType = 'video/webm';
+    if (file.size > 25 * 1024 * 1024) {
+      throw new Error('Video size must be under 25 MB. For larger videos, paste a YouTube link instead.');
     }
-  } else if (file.size > 15 * 1024 * 1024) {
-    throw new Error('Video size must be under 15 MB.');
+  }
+
+  // Primary for compressed images & very short MP4/WebM clips (<= 450 KB): store persistently in Firestore /media/{mediaId}
+  if (PERSISTENT_MEDIA_MIMES.has(contentType) && uploadBlob.size <= 450 * 1024) {
+    try {
+      const dataBase64 = await blobToBase64(uploadBlob);
+      if (dataBase64.length >= 10 && dataBase64.length <= 650000) {
+        const mediaId = `med_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        await setDoc(doc(db, 'media', mediaId), {
+          id: mediaId,
+          ownerId: user.uid,
+          contentType,
+          dataBase64,
+          createdAt: serverTimestamp(),
+        });
+        onProgress?.(100);
+        return `/api/media/${mediaId}`;
+      }
+    } catch {
+      // Fall through to server /api/upload
+    }
   }
 
   const fileName = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}.${safeExt}`;
 
-  // Secondary: App server /api/upload (videos or un-compressed fallback images)
+  // Secondary: App server /api/upload (larger videos up to 25 MB or fallback images)
   let serverFailReason = '';
   let shouldFallbackToStorage = false;
   try {
     let idToken = await user.getIdToken();
-    let resp = await postMediaToServer(uploadBlob, fileName, contentType, idToken);
+    let resp = await postMediaToServer(uploadBlob, fileName, contentType, idToken, onProgress);
     if (resp.status === 401) {
       idToken = await user.getIdToken(true);
-      resp = await postMediaToServer(uploadBlob, fileName, contentType, idToken);
+      resp = await postMediaToServer(uploadBlob, fileName, contentType, idToken, onProgress);
     }
 
+    if (resp.ok && resp.url) {
+      onProgress?.(100);
+      return resp.url;
+    }
     if (resp.ok) {
-      const data = (await resp.json()) as { url?: string };
-      if (data.url) return data.url;
-      serverFailReason = 'Upload succeeded but server returned no image URL.';
+      serverFailReason = 'Upload succeeded but server returned no media URL.';
     } else if (resp.status === 404 || resp.status === 502 || resp.status === 503) {
       shouldFallbackToStorage = true;
       serverFailReason = `Server upload unavailable (${resp.status}).`;
     } else {
-      const payload = (await resp.json().catch(() => ({}))) as { error?: string };
-      serverFailReason = payload.error || `Media upload failed (${resp.status}). Please try again.`;
+      serverFailReason = resp.error || `Media upload failed (${resp.status}). Please try again.`;
     }
   } catch (serverErr) {
     shouldFallbackToStorage = true;
@@ -264,7 +310,8 @@ export async function uploadMarketplaceMedia(
   // Fallback: Firebase Cloud Storage (only when /api/upload is unreachable)
   try {
     const storageRef = ref(storage, `${folder}/${user.uid}/${fileName}`);
-    await withTimeout(uploadBytes(storageRef, uploadBlob, { contentType }), 5000, 'Storage upload');
+    await withTimeout(uploadBytes(storageRef, uploadBlob, { contentType }), 8000, 'Storage upload');
+    onProgress?.(100);
     return await withTimeout(getDownloadURL(storageRef), 3000, 'Storage URL');
   } catch {
     throw new Error(serverFailReason || 'Media upload failed. Please try again.');

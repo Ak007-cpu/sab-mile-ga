@@ -2,8 +2,16 @@ import { useMemo, useState } from 'react';
 import { Filter, RotateCcw, Search } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { PAKISTAN_CITIES } from '../data/categoriesAndCities';
+import {
+  BIKE_MAKES_MODELS,
+  CAR_MAKES_MODELS,
+  MOBILE_MAKES_MODELS,
+  OTHER_VEHICLE_MAKES_MODELS,
+  resolveSpecProfile,
+} from '../data/categorySpecs';
 import type { SortOption } from '../types/marketplace';
 import { AdCard } from './AdCard';
+import { CategoryHdLogo } from './BrandLogo';
 
 export function BrowseView() {
   const { lang, t, categories, liveAds, allVisibleAds, filters, setFilters, resetFilters } = useApp();
@@ -19,6 +27,19 @@ export function BrowseView() {
     [filters.city]
   );
 
+  const activeSpecProfile = useMemo(
+    () => resolveSpecProfile(filters.categoryId, filters.subcategory),
+    [filters.categoryId, filters.subcategory]
+  );
+
+  const availableMakes = useMemo(() => {
+    if (activeSpecProfile === 'car') return Object.keys(CAR_MAKES_MODELS);
+    if (activeSpecProfile === 'bike') return Object.keys(BIKE_MAKES_MODELS);
+    if (activeSpecProfile === 'mobile') return Object.keys(MOBILE_MAKES_MODELS);
+    if (activeSpecProfile === 'vehicle_other') return Object.keys(OTHER_VEHICLE_MAKES_MODELS);
+    return [];
+  }, [activeSpecProfile]);
+
   const filteredAds = useMemo(() => {
     const pool = filters.includeSamples ? allVisibleAds : liveAds;
     const kw = filters.keyword.trim().toLowerCase();
@@ -27,11 +48,18 @@ export function BrowseView() {
 
     const matched = pool.filter((ad) => {
       if (kw) {
-        const hay = `${ad.title} ${ad.description} ${ad.categoryName} ${ad.subcategory} ${ad.city} ${ad.area}`.toLowerCase();
+        const detailsText = ad.details ? Object.values(ad.details).filter(Boolean).join(' ') : '';
+        const hay = `${ad.title} ${ad.description} ${ad.categoryName} ${ad.subcategory} ${ad.city} ${ad.area} ${detailsText}`.toLowerCase();
         if (!hay.includes(kw)) return false;
       }
       if (filters.categoryId && ad.categoryId !== filters.categoryId) return false;
       if (filters.subcategory && ad.subcategory !== filters.subcategory) return false;
+      if (filters.make) {
+        const makeLower = filters.make.toLowerCase();
+        const adMake = (ad.details?.make || '').toLowerCase();
+        const adText = `${ad.title} ${ad.description}`.toLowerCase();
+        if (adMake !== makeLower && !adText.includes(makeLower.split(' ')[0])) return false;
+      }
       if (filters.city && (ad.city || '').toLowerCase() !== filters.city.toLowerCase()) return false;
       if (filters.area && (ad.area || '').toLowerCase() !== filters.area.toLowerCase()) return false;
       if (minP !== null && Number.isFinite(minP) && ad.price < minP) return false;
@@ -62,14 +90,17 @@ export function BrowseView() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
       {/* Page Title & Sort Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-slate-200 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            {selectedCategoryObj ? (lang === 'ur' ? selectedCategoryObj.nameUr : selectedCategoryObj.name) : t('navBrowse')}
-          </h1>
-          <p className="text-xs text-slate-500 mt-1 tabular-nums">
-            {filteredAds.length} advertisement{filteredAds.length === 1 ? '' : 's'} found
-            {filters.city ? ` · ${filters.city}` : ' · All Pakistan'}
-          </p>
+        <div className="flex items-center gap-3.5">
+          {selectedCategoryObj && <CategoryHdLogo name={selectedCategoryObj.iconName} size="md" />}
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">
+              {selectedCategoryObj ? (lang === 'ur' ? selectedCategoryObj.nameUr : selectedCategoryObj.name) : t('navBrowse')}
+            </h1>
+            <p className="text-xs text-slate-500 mt-1 tabular-nums">
+              {filteredAds.length} advertisement{filteredAds.length === 1 ? '' : 's'} found
+              {filters.city ? ` · ${filters.city}` : ' · All Pakistan'}
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-3">
@@ -104,7 +135,7 @@ export function BrowseView() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Filter Sidebar */}
         <aside className={`lg:col-span-3 space-y-5 ${mobileFiltersOpen ? 'block' : 'hidden lg:block'}`}>
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-4 shadow-2xs">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900">{t('filters')}</h2>
               <button
@@ -137,7 +168,7 @@ export function BrowseView() {
               <label className="block text-xs font-medium text-slate-700 mb-1">{t('categoryLabel')}</label>
               <select
                 value={filters.categoryId}
-                onChange={(e) => setFilters({ categoryId: e.target.value, subcategory: '' })}
+                onChange={(e) => setFilters({ categoryId: e.target.value, subcategory: '', make: '' })}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
               >
                 <option value="">{t('allCategories')}</option>
@@ -155,13 +186,32 @@ export function BrowseView() {
                 <label className="block text-xs font-medium text-slate-700 mb-1">{t('subcategoryLabel')}</label>
                 <select
                   value={filters.subcategory}
-                  onChange={(e) => setFilters({ subcategory: e.target.value })}
+                  onChange={(e) => setFilters({ subcategory: e.target.value, make: '' })}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 >
                   <option value="">All Subcategories</option>
                   {selectedCategoryObj.subcategories.map((sub) => (
                     <option key={sub} value={sub}>
                       {sub}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Make / Brand Filter for Cars, Bikes, Vehicles & Mobiles */}
+            {availableMakes.length > 0 && (
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Make / Brand</label>
+                <select
+                  value={filters.make}
+                  onChange={(e) => setFilters({ make: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                >
+                  <option value="">All Brands</option>
+                  {availableMakes.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
                     </option>
                   ))}
                 </select>

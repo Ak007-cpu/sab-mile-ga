@@ -24,7 +24,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     name: 'Vehicles',
     nameUr: 'گاڑیاں',
     iconName: 'Truck',
-    subcategories: ['Buses & Vans', 'Auto Parts', 'Rickshaws & Chingchi', 'Tractors & Trailers', 'Spare Parts'],
+    subcategories: ['Cars', 'Motorcycles & Bikes', 'Buses & Vans', 'Rickshaws & Chingchi', 'Tractors & Trailers', 'Auto Parts', 'Spare Parts'],
     order: 3,
     isActive: true,
   },

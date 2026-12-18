@@ -52,9 +52,27 @@ const ALLOWED_MIME_EXT: Record<string, string> = {
   'video/mp4': '.mp4',
   'video/webm': '.webm',
   'video/quicktime': '.mov',
+  'video/x-m4v': '.m4v',
+  'video/3gpp': '.3gp',
+  'video/x-matroska': '.mkv',
 };
 
-const ALLOWED_EXT_FALLBACK = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.avif', '.mp4', '.webm', '.mov']);
+const ALLOWED_EXT_FALLBACK = new Set([
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.gif',
+  '.heic',
+  '.heif',
+  '.avif',
+  '.mp4',
+  '.webm',
+  '.mov',
+  '.m4v',
+  '.3gp',
+  '.mkv',
+]);
 
 function resolveMediaExt(mimetype: string, originalname: string): string | null {
   const cleanMime = (mimetype || '').toLowerCase();
@@ -67,14 +85,14 @@ function resolveMediaExt(mimetype: string, originalname: string): string | null 
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 15 * 1024 * 1024,
+    fileSize: 25 * 1024 * 1024,
     files: 8,
   },
   fileFilter: (_req, file, cb) => {
     if (resolveMediaExt(file.mimetype, file.originalname)) {
       cb(null, true);
     } else {
-      cb(new Error('Unsupported file format. Only JPEG, PNG, WebP, GIF, MP4, and WebM are allowed.'));
+      cb(new Error('Unsupported file format. Only JPEG, PNG, WebP, GIF, MP4, MOV, 3GP, and WebM are allowed.'));
     }
   },
 });
@@ -209,7 +227,8 @@ app.post('/api/upload', async (req, res) => {
       return;
     }
 
-    const isVideo = file.mimetype.startsWith('video/') || ['.mp4', '.webm', '.mov'].includes(ext);
+    const isVideo =
+      file.mimetype.startsWith('video/') || ['.mp4', '.webm', '.mov', '.m4v', '.3gp', '.mkv'].includes(ext);
     if (!isVideo && file.size > 6 * 1024 * 1024) {
       res.status(400).json({ error: 'Image size must be 6MB or less.' });
       return;
@@ -327,10 +346,53 @@ app.get('/uploads/:filename', (req, res) => {
   res.sendFile(resolved);
 });
 
-const PERSISTENT_MEDIA_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const PERSISTENT_MEDIA_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'video/mp4',
+  'video/webm',
+]);
 const mediaMemoryCache = new Map<string, { contentType: string; buffer: Buffer }>();
 
-// Serve persistent Firestore-stored images (survives Render restarts/redeploys)
+function sendMediaBuffer(
+  req: express.Request,
+  res: express.Response,
+  contentType: string,
+  buffer: Buffer
+): void {
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.setHeader('Accept-Ranges', 'bytes');
+
+  const rangeHeader = req.headers.range;
+  if (rangeHeader && rangeHeader.startsWith('bytes=')) {
+    const [startStr, endStr] = rangeHeader.replace('bytes=', '').split('-');
+    const start = Number.parseInt(startStr, 10);
+    const end = endStr ? Number.parseInt(endStr, 10) : buffer.length - 1;
+    if (
+      Number.isFinite(start) &&
+      Number.isFinite(end) &&
+      start >= 0 &&
+      end < buffer.length &&
+      start <= end
+    ) {
+      const chunk = buffer.subarray(start, end + 1);
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${buffer.length}`);
+      res.setHeader('Content-Length', String(chunk.length));
+      res.send(chunk);
+      return;
+    }
+  }
+
+  res.setHeader('Content-Length', String(buffer.length));
+  res.send(buffer);
+}
+
+// Serve persistent Firestore-stored images & short clips (survives Render restarts/redeploys)
 app.get('/api/media/:mediaId', async (req, res) => {
   const mediaId = req.params.mediaId || '';
   if (!/^[a-zA-Z0-9_-]{2,128}$/.test(mediaId)) {
@@ -340,10 +402,7 @@ app.get('/api/media/:mediaId', async (req, res) => {
 
   const cached = mediaMemoryCache.get(mediaId);
   if (cached) {
-    res.setHeader('Content-Type', cached.contentType);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    res.send(cached.buffer);
+    sendMediaBuffer(req, res, cached.contentType, cached.buffer);
     return;
   }
 
@@ -381,10 +440,7 @@ app.get('/api/media/:mediaId', async (req, res) => {
     }
     mediaMemoryCache.set(mediaId, { contentType, buffer });
 
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-    res.send(buffer);
+    sendMediaBuffer(req, res, contentType, buffer);
   } catch {
     res.status(502).send('Failed to load media');
   }

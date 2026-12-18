@@ -23,13 +23,16 @@ import {
   Upload,
   UserCheck,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { DEFAULT_CATEGORIES, PAKISTAN_CITIES } from '../data/categoriesAndCities';
+import type { AdDetails } from '../data/categorySpecs';
 import { formatPKR, formatTimeAgo } from '../i18n/translations';
 import { auth } from '../lib/firebase';
 import { deleteAdminApkFile, uploadAdminApk, uploadMarketplaceMedia } from '../lib/mediaUpload';
+import { CategorySpecsFields, sanitizeAdDetails } from './CategorySpecsFields';
 import {
   adminDeleteBanner,
   adminDeleteCategory,
@@ -144,6 +147,9 @@ export function AdminDashboardView() {
   const [partnerExternalUrl, setPartnerExternalUrl] = useState('');
   const [partnerImageInput, setPartnerImageInput] = useState('');
   const [partnerImages, setPartnerImages] = useState<string[]>([]);
+  const [partnerVideoUrl, setPartnerVideoUrl] = useState('');
+  const [partnerVideoUploading, setPartnerVideoUploading] = useState(false);
+  const [partnerDetails, setPartnerDetails] = useState<AdDetails>({});
   const [partnerFeatured, setPartnerFeatured] = useState(true);
   const [partnerUploading, setPartnerUploading] = useState(false);
   const [partnerSubmitting, setPartnerSubmitting] = useState(false);
@@ -539,6 +545,22 @@ export function AdminDashboardView() {
     setPartnerImageInput('');
   };
 
+  const handlePartnerVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPartnerVideoUploading(true);
+    try {
+      const url = await uploadMarketplaceMedia(file, 'ads');
+      setPartnerVideoUrl(url);
+      notify('Partner ad video uploaded.', 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Video upload failed.', 'error');
+    } finally {
+      setPartnerVideoUploading(false);
+    }
+  };
+
   const handleCreatePartnerAd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (partnerTitle.trim().length < FIELD_LIMITS.AD_TITLE_MIN) {
@@ -580,7 +602,9 @@ export function AdminDashboardView() {
           area: partnerArea,
           contactPhone: partnerPhone.trim() || '03312268497',
           images: partnerImages,
+          videoUrl: partnerVideoUrl.trim() || undefined,
           externalUrl: cleanExtUrl || undefined,
+          details: sanitizeAdDetails(partnerDetails),
           featured: partnerFeatured,
         }
       );
@@ -591,6 +615,8 @@ export function AdminDashboardView() {
       setPartnerDesc('');
       setPartnerExternalUrl('');
       setPartnerImages([]);
+      setPartnerVideoUrl('');
+      setPartnerDetails({});
       notify('Partner / Sponsored advertisement published live!', 'success');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not publish partner advertisement.', 'error');
@@ -1878,6 +1904,7 @@ export function AdminDashboardView() {
                     setPartnerCategoryId(nextId);
                     const found = activePartnerCategories.find((c) => c.id === nextId);
                     setPartnerSubcategory(found?.subcategories?.[0] || 'General');
+                    setPartnerDetails({});
                   }}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                 >
@@ -1915,6 +1942,13 @@ export function AdminDashboardView() {
                 />
               </div>
             </div>
+
+            <CategorySpecsFields
+              categoryId={currentPartnerCat.id}
+              subcategory={partnerSubcategory}
+              details={partnerDetails}
+              onChange={setPartnerDetails}
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
               <div>
@@ -2032,6 +2066,35 @@ export function AdminDashboardView() {
               )}
             </div>
 
+            {/* Optional Video Upload or URL */}
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">Optional Video (Upload MP4/MOV up to 25 MB or paste YouTube link)</label>
+              <div className="flex flex-wrap gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
+                  {partnerVideoUploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Video className="w-3.5 h-3.5" />}
+                  <span>{partnerVideoUploading ? 'Uploading video...' : 'Upload Video'}</span>
+                  <input type="file" accept="video/*" disabled={partnerVideoUploading} onChange={handlePartnerVideoUpload} className="sr-only" />
+                </label>
+                <input
+                  type="url"
+                  value={partnerVideoUrl}
+                  onChange={(e) => setPartnerVideoUrl(e.target.value)}
+                  placeholder="Or paste YouTube / MP4 video URL"
+                  maxLength={FIELD_LIMITS.URL_MAX}
+                  className="flex-1 min-w-[180px] px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
+                {partnerVideoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setPartnerVideoUrl('')}
+                    className="px-3 py-2 rounded-lg border border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center gap-5 pt-1 text-xs font-medium text-slate-700">
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
@@ -2063,7 +2126,7 @@ export function AdminDashboardView() {
               </button>
               <button
                 type="submit"
-                disabled={partnerSubmitting || partnerUploading}
+                disabled={partnerSubmitting || partnerUploading || partnerVideoUploading}
                 className="px-5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold disabled:opacity-60"
               >
                 {partnerSubmitting ? 'Publishing...' : 'Publish Live Now'}

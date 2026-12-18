@@ -15,9 +15,11 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { SPEC_LABELS, type AdDetails } from '../data/categorySpecs';
 import { SAMPLE_ADS } from '../data/sampleAds';
 import { formatPKR, formatTimeAgo } from '../i18n/translations';
 import { db } from '../lib/firebase';
+import { getYouTubeEmbedUrl } from '../lib/videoUtils';
 import { getOrCreateChatThread, submitAdReport } from '../services/marketplaceService';
 import type { Advertisement, ReportReason } from '../types/marketplace';
 import { AdCard } from './AdCard';
@@ -49,6 +51,7 @@ export function AdDetailView() {
   const [ad, setAd] = useState<Advertisement | null>(selectedAdObj);
   const [loading, setLoading] = useState(false);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const [videoError, setVideoError] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState<ReportReason>('Fraud / Scam');
   const [reportDetails, setReportDetails] = useState('');
@@ -57,6 +60,7 @@ export function AdDetailView() {
 
   useEffect(() => {
     setActivePhotoIdx(0);
+    setVideoError(false);
     if (selectedAdObj) {
       setAd(selectedAdObj);
       return;
@@ -250,7 +254,39 @@ export function AdDetailView() {
           {ad.videoUrl && (
             <div className="bg-white border border-slate-200 rounded-2xl p-4">
               <h2 className="text-sm font-semibold text-slate-900 mb-3">Product Video</h2>
-              <video controls src={ad.videoUrl} className="w-full max-h-96 rounded-xl bg-black" />
+              {(() => {
+                const ytEmbed = getYouTubeEmbedUrl(ad.videoUrl);
+                if (ytEmbed) {
+                  return (
+                    <div className="aspect-video w-full rounded-xl overflow-hidden bg-black">
+                      <iframe
+                        src={ytEmbed}
+                        title={`${ad.title} video`}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        className="w-full h-full border-0"
+                      />
+                    </div>
+                  );
+                }
+                if (videoError) {
+                  return (
+                    <div className="rounded-xl bg-slate-100 border border-slate-200 p-6 text-center text-xs text-slate-600">
+                      This video file could not be loaded or is no longer available.
+                    </div>
+                  );
+                }
+                return (
+                  <video
+                    controls
+                    playsInline
+                    preload="metadata"
+                    src={ad.videoUrl}
+                    onError={() => setVideoError(true)}
+                    className="w-full max-h-96 rounded-xl bg-black"
+                  />
+                );
+              })()}
             </div>
           )}
 
@@ -273,6 +309,25 @@ export function AdDetailView() {
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">{ad.title}</h1>
+
+            {/* Category Specifications (OLX-style Details Grid) */}
+            {ad.details && Object.keys(ad.details).length > 0 && (
+              <div className="pt-4 border-t border-slate-100">
+                <h2 className="text-sm font-bold text-slate-900 mb-3">Details &amp; Specifications</h2>
+                <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                  {(Object.keys(SPEC_LABELS) as Array<keyof AdDetails>).map((key) => {
+                    const val = ad.details?.[key];
+                    if (!val) return null;
+                    return (
+                      <div key={key} className="min-w-0">
+                        <dt className="text-[11px] font-medium text-slate-500 truncate">{SPEC_LABELS[key].en}</dt>
+                        <dd className="text-xs sm:text-sm font-semibold text-slate-900 truncate">{val}</dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              </div>
+            )}
 
             <div className="pt-4 border-t border-slate-100">
               <h2 className="text-sm font-bold text-slate-900 mb-2">{t('description')}</h2>

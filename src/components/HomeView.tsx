@@ -4,7 +4,7 @@ import { useApp } from '../contexts/AppContext';
 import { PAKISTAN_CITIES } from '../data/categoriesAndCities';
 import { HERO_BANNER_IMAGE } from '../data/sampleAds';
 import { AdCard } from './AdCard';
-import { CategoryIcon } from './BrandLogo';
+import { CategoryHdLogo } from './BrandLogo';
 
 export function HomeView() {
   const {
@@ -83,8 +83,16 @@ export function HomeView() {
       )}
 
       {/* Hero & Search Anchor */}
-      <section className="bg-white border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 lg:py-12">
+      <section className="relative overflow-hidden bg-gradient-to-br from-emerald-50/85 via-white to-amber-50/45 border-b border-slate-200">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -right-24 w-96 h-96 rounded-full bg-teal-400/10 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-amber-400/10 blur-3xl"
+        />
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-8 lg:py-12">
           {/* Sub-header Utility Controls (Language & City) */}
           <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
             <div className="flex items-center gap-2 text-xs text-slate-600">
@@ -99,7 +107,7 @@ export function HomeView() {
                   setSelectedCity(e.target.value);
                   setHeroCity(e.target.value);
                 }}
-                className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
               >
                 <option value="">{t('allPakistan')}</option>
                 {PAKISTAN_CITIES.map((c) => (
@@ -111,16 +119,16 @@ export function HomeView() {
               <span aria-hidden="true" className="text-slate-300">
                 ·
               </span>
-              <span className="text-slate-500">PKR Currency</span>
+              <span className="text-slate-600 font-medium">PKR Currency</span>
             </div>
 
             <div className="flex items-center gap-3">
-              <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg" role="group" aria-label="Language switch">
+              <div className="inline-flex items-center p-0.5 bg-white border border-slate-200 rounded-lg shadow-2xs" role="group" aria-label="Language switch">
                 <button
                   type="button"
                   onClick={() => setLang('en')}
                   className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
-                    lang === 'en' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    lang === 'en' ? 'bg-emerald-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   English
@@ -129,7 +137,7 @@ export function HomeView() {
                   type="button"
                   onClick={() => setLang('ur')}
                   className={`px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
-                    lang === 'ur' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    lang === 'ur' ? 'bg-emerald-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   اردو
@@ -140,11 +148,11 @@ export function HomeView() {
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
             <div className="lg:col-span-7 flex flex-col justify-center">
-              <p className="text-xs font-semibold tracking-wide text-emerald-800 mb-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-2">
                 {activeBanner ? (lang === 'ur' ? activeBanner.titleUr : activeBanner.title) : t('tagline')}
               </p>
               <h1
-                className={`text-3xl sm:text-4xl lg:text-[42px] font-bold text-slate-900 tracking-tight leading-[1.15] text-balance mb-4 ${
+                className={`text-3xl sm:text-4xl lg:text-[44px] font-extrabold text-slate-900 tracking-tight leading-[1.14] text-balance mb-4 ${
                   lang === 'ur' ? 'font-urdu text-right' : ''
                 }`}
               >
@@ -157,16 +165,16 @@ export function HomeView() {
               {/* Unified Marketplace Search Bar */}
               <form
                 onSubmit={handleHeroSearch}
-                className="bg-slate-50 border border-slate-200 rounded-xl p-2 grid grid-cols-1 sm:grid-cols-12 gap-2"
+                className="bg-white border border-slate-200/90 shadow-lg shadow-emerald-950/5 rounded-2xl p-2 grid grid-cols-1 sm:grid-cols-12 gap-2"
               >
                 <div className="sm:col-span-5 relative flex items-center">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+                  <Search className="w-4 h-4 text-emerald-600 absolute left-3 pointer-events-none" />
                   <input
                     type="text"
                     value={heroKeyword}
                     onChange={(e) => setHeroKeyword(e.target.value)}
                     placeholder={t('searchPlaceholder')}
-                    className="w-full pl-9 pr-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    className="w-full pl-9 pr-3 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                 </div>
 
@@ -175,7 +183,7 @@ export function HomeView() {
                     value={heroCategory}
                     onChange={(e) => setHeroCategory(e.target.value)}
                     aria-label={t('categoryLabel')}
-                    className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    className="w-full px-3 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   >
                     <option value="">{t('allCategories')}</option>
                     {categories.map((cat) => (
@@ -191,7 +199,7 @@ export function HomeView() {
                     value={heroCity}
                     onChange={(e) => setHeroCity(e.target.value)}
                     aria-label={t('cityLabel')}
-                    className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    className="w-full px-3 py-2.5 bg-slate-50/80 border border-slate-200 rounded-xl text-sm text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   >
                     <option value="">{t('allPakistan')}</option>
                     {PAKISTAN_CITIES.map((c) => (
@@ -205,7 +213,7 @@ export function HomeView() {
                 <div className="sm:col-span-2">
                   <button
                     type="submit"
-                    className="w-full h-full py-2.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold transition-colors whitespace-nowrap"
+                    className="w-full h-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-700 to-teal-600 hover:from-emerald-800 hover:to-teal-700 text-white text-sm font-semibold shadow-sm transition-all whitespace-nowrap"
                   >
                     {t('searchBtn')}
                   </button>
@@ -217,13 +225,13 @@ export function HomeView() {
                   <button
                     type="button"
                     onClick={() => navigate('browse')}
-                    className="inline-flex items-center gap-1.5 font-medium text-slate-700 hover:text-emerald-800"
+                    className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-emerald-800"
                   >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-700" />
                     <span>{t('filters')}</span>
                   </button>
                   <span aria-hidden="true">·</span>
-                  <span>{liveAds.length} Verified Live Ads</span>
+                  <span className="tabular-nums font-medium text-slate-600">{liveAds.length} Verified Live Ads</span>
                 </div>
 
                 <label className="inline-flex items-center gap-2 cursor-pointer select-none">
@@ -239,48 +247,64 @@ export function HomeView() {
             </div>
 
             <div className="lg:col-span-5">
-              <div className="h-full min-h-[220px] rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
+              <div className="relative h-full min-h-[240px] rounded-2xl overflow-hidden border border-white/80 shadow-xl shadow-emerald-950/10 bg-slate-100">
                 <img
                   src={HERO_BANNER_IMAGE}
                   alt="SAB MILE GA curated marketplace essentials"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent p-4">
+                  <p className="text-xs font-semibold text-white tracking-wide">
+                    Karachi · Lahore · Islamabad · Rawalpindi
+                  </p>
+                  <p className="text-[11px] text-emerald-200 mt-0.5">
+                    Mobiles, Cars, Bikes, Property &amp; Home Essentials in PKR
+                  </p>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Popular Categories */}
+      {/* Popular Categories with Large HD Colorful Logos */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="flex items-center justify-between gap-4 mb-5">
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{t('popularCategories')}</h2>
+        <div className="flex items-center justify-between gap-4 mb-6">
+          <div className="flex items-center gap-3">
+            <span className="w-1.5 h-7 rounded-full bg-gradient-to-b from-emerald-600 to-amber-500" aria-hidden="true" />
+            <div>
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{t('popularCategories')}</h2>
+              <p className="text-xs text-slate-500 mt-0.5">Explore cars, bikes, mobiles, property &amp; daily essentials</p>
+            </div>
+          </div>
           <button
             type="button"
             onClick={() => setShowAllCats((prev) => !prev)}
-            className="text-sm font-semibold text-emerald-800 hover:underline whitespace-nowrap"
+            className="text-sm font-semibold text-emerald-800 hover:text-emerald-950 hover:underline whitespace-nowrap"
           >
             {showAllCats ? 'Show Fewer' : t('viewAllCategories')}
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
           {displayedCategories.map((cat) => (
             <button
               key={cat.id}
               type="button"
               onClick={() => navigate('browse', { categoryId: cat.id })}
-              className="group bg-white border border-slate-200 hover:border-emerald-600 rounded-xl p-4 text-left transition-colors flex items-center gap-3"
+              className="group bg-white border border-slate-200/90 hover:border-emerald-400 rounded-2xl p-4 sm:p-5 text-center shadow-2xs hover:shadow-lg hover:shadow-emerald-950/5 hover:-translate-y-1 transition-all duration-200 flex flex-col items-center justify-center gap-3"
             >
-              <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-800 flex items-center justify-center shrink-0 group-hover:bg-emerald-700 group-hover:text-white transition-colors">
-                <CategoryIcon name={cat.iconName} className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className={`text-sm font-semibold text-slate-900 truncate ${lang === 'ur' ? 'font-urdu' : ''}`}>
+              <CategoryHdLogo name={cat.iconName} size="lg" />
+              <div className="min-w-0 w-full">
+                <p
+                  className={`text-sm font-bold text-slate-900 group-hover:text-emerald-800 truncate transition-colors ${
+                    lang === 'ur' ? 'font-urdu' : ''
+                  }`}
+                >
                   {lang === 'ur' ? cat.nameUr : cat.name}
                 </p>
-                <p className="text-xs text-slate-500 truncate">
+                <p className="text-xs text-slate-500 truncate mt-0.5 tabular-nums">
                   {Array.isArray(cat.subcategories) ? cat.subcategories.length : 0} subcategories
                 </p>
               </div>
@@ -352,10 +376,13 @@ export function HomeView() {
       {/* Featured Advertisements */}
       {featuredAds.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex items-center justify-between gap-4 mb-5">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{t('featuredAds')}</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Handpicked listings promoted across Pakistan</p>
+          <div className="flex items-center justify-between gap-4 mb-6">
+            <div className="flex items-center gap-3">
+              <span className="w-1.5 h-7 rounded-full bg-gradient-to-b from-amber-500 to-rose-500" aria-hidden="true" />
+              <div>
+                <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{t('featuredAds')}</h2>
+                <p className="text-xs text-slate-500 mt-0.5">Handpicked listings promoted across Pakistan</p>
+              </div>
             </div>
             <button
               type="button"
@@ -379,12 +406,15 @@ export function HomeView() {
 
       {/* Latest Live Approved Ads (clearly separated from preview samples) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="flex items-center justify-between gap-4 mb-5">
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{t('latestAds')}</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Real community advertisements approved by SAB MILE GA administrators
-            </p>
+        <div className="flex items-center justify-between gap-4 mb-6">
+          <div className="flex items-center gap-3">
+            <span className="w-1.5 h-7 rounded-full bg-gradient-to-b from-emerald-600 to-teal-500" aria-hidden="true" />
+            <div>
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900">{t('latestAds')}</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Real community advertisements approved by SAB MILE GA administrators
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -406,15 +436,15 @@ export function HomeView() {
             ))}
           </div>
         ) : (
-          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
-            <p className="text-sm font-medium text-slate-900 mb-1">No community ads approved yet</p>
+          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-2xs">
+            <p className="text-sm font-semibold text-slate-900 mb-1">No community ads approved yet</p>
             <p className="text-xs text-slate-500 mb-4">
               Submit the first real listing or explore the curated preview listings below.
             </p>
             <button
               type="button"
               onClick={() => navigate('post-ad')}
-              className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors"
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-teal-600 hover:from-emerald-800 hover:to-teal-700 text-white text-xs font-semibold transition-all shadow-sm"
             >
               {t('postAd')}
             </button>
@@ -424,14 +454,17 @@ export function HomeView() {
 
       {/* Location & Recommended Listings */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="flex items-center justify-between gap-4 mb-5">
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
-              {selectedCity ? `${t('locationAds')} · ${selectedCity}` : t('recommendedAds')}
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {filters.includeSamples ? 'Includes clearly labeled Sample Preview Listings' : 'Showing verified live listings only'}
-            </p>
+        <div className="flex items-center justify-between gap-4 mb-6">
+          <div className="flex items-center gap-3">
+            <span className="w-1.5 h-7 rounded-full bg-gradient-to-b from-sky-600 to-indigo-600" aria-hidden="true" />
+            <div>
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                {selectedCity ? `${t('locationAds')} · ${selectedCity}` : t('recommendedAds')}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {filters.includeSamples ? 'Includes clearly labeled Sample Preview Listings' : 'Showing verified live listings only'}
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -455,10 +488,10 @@ export function HomeView() {
         typeof siteSettings.apkUrl === 'string' &&
         (siteSettings.apkUrl.startsWith('/api/apk/download/') || siteSettings.apkUrl.startsWith('https://')) && (
           <section className="max-w-7xl mx-auto px-4 sm:px-6">
-            <div className="bg-emerald-950 text-white rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div className="bg-gradient-to-r from-emerald-950 via-teal-900 to-emerald-900 text-white rounded-2xl p-6 sm:p-8 shadow-lg shadow-emerald-950/15 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
               <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-xl bg-emerald-800/80 flex items-center justify-center shrink-0">
-                  <Smartphone className="w-6 h-6 text-emerald-200" />
+                <div className="w-12 h-12 rounded-xl bg-white/15 ring-1 ring-white/20 flex items-center justify-center shrink-0">
+                  <Smartphone className="w-6 h-6 text-amber-300" />
                 </div>
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-emerald-300">
