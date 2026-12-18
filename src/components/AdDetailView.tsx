@@ -29,6 +29,7 @@ import {
 } from '../services/marketplaceService';
 import type { Advertisement, DemoAdvertisement, PaidFeaturedAd, ReportReason } from '../types/marketplace';
 import { AdCard } from './AdCard';
+import { ShareAdBar } from './ShareAdBar';
 
 const REPORT_REASONS: ReportReason[] = [
   'Fraud / Scam',
@@ -545,6 +546,8 @@ export function AdDetailView() {
               )}
             </div>
           </div>
+
+          <ShareAdBar ad={ad} />
 
           <div className="bg-slate-100 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 space-y-1.5">
             <div className="flex items-center gap-1.5 font-semibold text-slate-800">

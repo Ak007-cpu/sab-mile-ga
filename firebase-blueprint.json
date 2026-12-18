@@ -598,6 +598,62 @@
         "demoSeeded": {
           "type": "boolean"
         },
+        "easypaisaTitle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "easypaisaNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "bankName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "bankAccountTitle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "bankAccountNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "bankIban": {
+          "type": "string",
+          "maxLength": 45
+        },
+        "jazzcashNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "paymentInstructions": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "adsterraEnabled": {
+          "type": "boolean"
+        },
+        "adsterraPopunderEnabled": {
+          "type": "boolean"
+        },
+        "adsterraPopunderUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "adsterraSocialBarEnabled": {
+          "type": "boolean"
+        },
+        "adsterraSocialBarUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "adsterraSmartlinkEnabled": {
+          "type": "boolean"
+        },
+        "adsterraSmartlinkUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"

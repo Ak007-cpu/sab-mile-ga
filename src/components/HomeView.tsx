@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Building2,
+  Check,
   CheckCircle2,
+  Copy,
   Crown,
   Download,
   ExternalLink,
@@ -10,13 +13,16 @@ import {
   Search,
   SlidersHorizontal,
   Smartphone,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { PAKISTAN_CITIES } from '../data/categoriesAndCities';
 import { formatPKR } from '../i18n/translations';
+import { copyTextToClipboard } from '../lib/shareUtils';
 import { PAID_FEATURED_PACKAGES } from '../types/marketplace';
 import { AdCard } from './AdCard';
+import { AdsterraSmartlinkBanner } from './AdsterraManager';
 import { CategoryHdLogo } from './BrandLogo';
 import { HeroShowcaseSlider } from './HeroShowcaseSlider';
 import { NewYearSlider } from './NewYearSlider';
@@ -36,6 +42,8 @@ export function HomeView() {
     allVisibleAds,
     filters,
     setFilters,
+    isAdmin,
+    notify,
     navigate,
   } = useApp();
 
@@ -44,6 +52,11 @@ export function HomeView() {
   const [heroCity, setHeroCity] = useState(selectedCity || filters.city);
   const [showAllCats, setShowAllCats] = useState(false);
   const [paidBookingOpen, setPaidBookingOpen] = useState(false);
+  const [selectedPkgId, setSelectedPkgId] = useState(PAID_FEATURED_PACKAGES[0].id);
+  const [bookingAdTitle, setBookingAdTitle] = useState('');
+  const [bookingPayMethod, setBookingPayMethod] = useState<'EasyPaisa' | 'Bank Transfer' | 'JazzCash'>('EasyPaisa');
+  const [bookingTrxRef, setBookingTrxRef] = useState('');
+  const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const demosGloballyEnabled = siteSettings.demoListingsEnabled !== false;
   const showDemos = demosGloballyEnabled && filters.includeSamples;
@@ -60,6 +73,49 @@ export function HomeView() {
   const bookingPhone = (siteSettings.supportPhone || '03312268497').trim();
   const bookingDigits = bookingPhone.replace(/[^0-9]/g, '');
   const bookingWaNumber = bookingDigits.startsWith('0') ? `92${bookingDigits.slice(1)}` : bookingDigits;
+
+  const selectedPkg = useMemo(
+    () => PAID_FEATURED_PACKAGES.find((p) => p.id === selectedPkgId) || PAID_FEATURED_PACKAGES[0],
+    [selectedPkgId]
+  );
+
+  const easypaisaTitle = (siteSettings.easypaisaTitle || 'Muhammad Imran').trim();
+  const easypaisaNumber = (siteSettings.easypaisaNumber || bookingPhone).trim();
+  const bankName = (siteSettings.bankName || '').trim();
+  const bankAccountTitle = (siteSettings.bankAccountTitle || 'Muhammad Imran').trim();
+  const bankAccountNumber = (siteSettings.bankAccountNumber || '').trim();
+  const bankIban = (siteSettings.bankIban || '').trim();
+  const jazzcashNumber = (siteSettings.jazzcashNumber || '').trim();
+  const hasBankDetails = Boolean(bankName || bankAccountNumber || bankIban);
+
+  const handleCopyPaymentField = async (fieldKey: string, label: string, value: string) => {
+    const ok = await copyTextToClipboard(value);
+    if (ok) {
+      setCopiedField(fieldKey);
+      notify(`${label} copied: ${value}`, 'success');
+      window.setTimeout(() => {
+        setCopiedField((prev) => (prev === fieldKey ? null : prev));
+      }, 2000);
+    } else {
+      notify(`Could not copy ${label}`, 'error');
+    }
+  };
+
+  const bookingWhatsAppMessage = useMemo(() => {
+    const lines = [
+      'Assalam-o-Alaikum, I want to book a Paid Featured Ad on SAB MILE GA.',
+      `Package: ${selectedPkg.name} (${formatPKR(selectedPkg.pricePkr)})`,
+      `Payment Method: ${bookingPayMethod}`,
+    ];
+    if (bookingAdTitle.trim()) {
+      lines.push(`Product / Ad Title: ${bookingAdTitle.trim()}`);
+    }
+    if (bookingTrxRef.trim()) {
+      lines.push(`Transaction ID / Ref: ${bookingTrxRef.trim()}`);
+    }
+    lines.push('Sending payment receipt screenshot and product photos now.');
+    return lines.join('\n');
+  }, [selectedPkg, bookingPayMethod, bookingAdTitle, bookingTrxRef]);
 
   const latestLiveAds = useMemo(() => {
     return liveAds.slice(0, 6);
@@ -377,6 +433,9 @@ export function HomeView() {
         </section>
       )}
 
+      {/* Sponsored Deals (Adsterra Smartlink_1) */}
+      <AdsterraSmartlinkBanner />
+
       {/* Exclusive Paid Featured Ads Panel (Paid Ads Only) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="bg-gradient-to-br from-amber-50/85 via-white to-amber-50/45 border border-amber-300/80 rounded-3xl p-5 sm:p-7 shadow-xs">
@@ -406,6 +465,14 @@ export function HomeView() {
               >
                 <Crown className="w-3.5 h-3.5 text-amber-300" />
                 <span>{t('bookPaidSlot')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaidBookingOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-bold transition-colors whitespace-nowrap"
+              >
+                <Wallet className="w-3.5 h-3.5 text-emerald-700" />
+                <span>{lang === 'ur' ? 'بینک اور ایزی پیسہ تفصیلات' : 'Bank & EasyPaisa Details'}</span>
               </button>
               {paidFeaturedAds.length > 0 && (
                 <button
@@ -437,14 +504,24 @@ export function HomeView() {
               <p className="text-xs text-slate-600 max-w-xl mx-auto mb-4 leading-relaxed">
                 {t('paidOnlyNotice')} Showcase your business, vehicle, property, or electronics at the very top of SAB MILE GA.
               </p>
-              <button
-                type="button"
-                onClick={() => setPaidBookingOpen(true)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-950 hover:bg-amber-900 text-white text-xs font-bold"
-              >
-                <Crown className="w-3.5 h-3.5 text-amber-300" />
-                <span>{t('bookPaidSlot')}</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setPaidBookingOpen(true)}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-950 hover:bg-amber-900 text-white text-xs font-bold"
+                >
+                  <Crown className="w-3.5 h-3.5 text-amber-300" />
+                  <span>{t('bookPaidSlot')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaidBookingOpen(true)}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-bold"
+                >
+                  <Building2 className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>{lang === 'ur' ? 'بینک اور ایزی پیسہ اکاؤنٹ' : 'View Bank & EasyPaisa Accounts'}</span>
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -585,84 +662,328 @@ export function HomeView() {
           </section>
         )}
 
-      {/* Modal: Paid Featured Slot Packages & Booking */}
+      {/* Modal: Paid Featured Slot Packages & Official Payment Accounts */}
       {paidBookingOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-2xl p-6 space-y-5 my-auto">
+        <div className="fixed inset-0 z-50 bg-slate-950/65 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-3xl p-5 sm:p-6 space-y-5 my-auto max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-3">
               <div>
                 <div className="flex items-center gap-2 text-amber-800 text-xs font-bold uppercase tracking-wider">
                   <Crown className="w-4 h-4" />
-                  <span>Paid Featured Panel Packages</span>
+                  <span>Paid Featured Ads · Packages &amp; Payment Accounts</span>
                 </div>
-                <h3 className="text-lg font-bold text-slate-900 mt-0.5">Book a Paid Featured Advertisement Slot</h3>
+                <h3 className="text-lg font-bold text-slate-900 mt-0.5">
+                  {lang === 'ur'
+                    ? 'پیڈ فیچرڈ اشتہار بک کریں اور پیمنٹ بھیجیں'
+                    : 'Book Paid Featured Slot & Payment Details'}
+                </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Only verified Paid Ads appear in the homepage Featured Panel above free &amp; demo listings.
+                  Select a package, send the fee to our official EasyPaisa or Bank Account, and share your receipt on WhatsApp for instant activation.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setPaidBookingOpen(false)}
+                aria-label="Close modal"
                 className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {PAID_FEATURED_PACKAGES.map((pkg) => (
-                <div
-                  key={pkg.id}
-                  className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 flex flex-col justify-between gap-3"
-                >
-                  <div>
-                    <p className="text-xs font-bold text-amber-900 uppercase">{pkg.badgeText}</p>
-                    <p className="text-sm font-bold text-slate-900 mt-1">{pkg.name}</p>
-                    <p className="text-2xl font-extrabold text-amber-950 tabular-nums mt-2">{formatPKR(pkg.pricePkr)}</p>
-                  </div>
-                  <ul className="space-y-1 text-[11px] text-slate-700">
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                      <span>Top Paid Featured Panel</span>
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                      <span>Priority Search Placement</span>
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                      <span>Direct Call &amp; WhatsApp</span>
-                    </li>
-                  </ul>
-                </div>
-              ))}
+            {/* Step 1: Select Package */}
+            <div className="space-y-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                1. Choose Featured Package
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {PAID_FEATURED_PACKAGES.map((pkg) => {
+                  const isSelected = pkg.id === selectedPkg.id;
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      onClick={() => setSelectedPkgId(pkg.id)}
+                      className={`text-left rounded-xl border p-4 flex flex-col justify-between gap-3 transition-all ${
+                        isSelected
+                          ? 'border-amber-600 bg-amber-50/90 ring-2 ring-amber-500/40 shadow-xs'
+                          : 'border-slate-200 bg-slate-50/50 hover:border-amber-300'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] font-bold text-amber-900 uppercase">{pkg.badgeText}</p>
+                          {isSelected && <CheckCircle2 className="w-4 h-4 text-amber-700 shrink-0" />}
+                        </div>
+                        <p className="text-sm font-bold text-slate-900 mt-1">{pkg.name}</p>
+                        <p className="text-2xl font-extrabold text-amber-950 tabular-nums mt-1.5">
+                          {formatPKR(pkg.pricePkr)}
+                        </p>
+                      </div>
+                      <ul className="space-y-1 text-[11px] text-slate-700">
+                        <li className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                          <span>Top Paid Featured Panel</span>
+                        </li>
+                        <li className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                          <span>Priority Search Placement</span>
+                        </li>
+                        <li className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                          <span>Direct Call &amp; WhatsApp</span>
+                        </li>
+                      </ul>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-              <p className="text-xs font-bold text-slate-900">How to Activate Your Paid Featured Ad:</p>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Send your product photos, title, price, city, and EasyPaisa / JazzCash / Bank receipt directly to our Paid Ads desk ({bookingPhone}). Admin verifies payment and publishes your Paid Featured Ad immediately.
+            {/* Step 2: Official EasyPaisa & Bank Accounts */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  2. Send Amount ({formatPKR(selectedPkg.pricePkr)}) To Official Account
+                </p>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPaidBookingOpen(false);
+                      navigate('admin');
+                    }}
+                    className="text-[11px] font-semibold text-emerald-800 hover:underline"
+                  >
+                    Edit Accounts in Admin
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {/* EasyPaisa Account Card */}
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0">
+                        <Wallet className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold text-emerald-950">EasyPaisa Account</p>
+                        <p className="text-[11px] text-emerald-800">Mobile Wallet Transfer</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyPaymentField('easypaisa', 'EasyPaisa Number', easypaisaNumber)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-900"
+                    >
+                      {copiedField === 'easypaisa' ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-700" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="bg-white/90 border border-emerald-200/80 rounded-lg p-3 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500">Account Title</span>
+                      <span className="font-bold text-slate-900 text-right">{easypaisaTitle}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500">Account Number</span>
+                      <span className="font-mono font-bold text-emerald-900 tabular-nums text-sm">
+                        {easypaisaNumber}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bank Account Card */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-lg bg-slate-900 text-amber-300 flex items-center justify-center shrink-0">
+                        <Building2 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold text-slate-900">Bank Account Transfer</p>
+                        <p className="text-[11px] text-slate-500">IBFT / Raast / Online Banking</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {hasBankDetails ? (
+                    <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-1.5 text-xs">
+                      {bankName && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500">Bank Name</span>
+                          <span className="font-bold text-slate-900 text-right">{bankName}</span>
+                        </div>
+                      )}
+                      {bankAccountTitle && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500">Account Title</span>
+                          <span className="font-bold text-slate-900 text-right">{bankAccountTitle}</span>
+                        </div>
+                      )}
+                      {bankAccountNumber && (
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <span className="text-slate-500">Account No.</span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-slate-900 tabular-nums">
+                              {bankAccountNumber}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyPaymentField('bankAcc', 'Bank Account Number', bankAccountNumber)}
+                              aria-label="Copy Bank Account Number"
+                              className="p-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700"
+                            >
+                              {copiedField === 'bankAcc' ? (
+                                <Check className="w-3 h-3 text-emerald-700" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {bankIban && (
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <span className="text-slate-500">IBAN</span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-semibold text-slate-800 text-[11px] break-all text-right">
+                              {bankIban}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyPaymentField('bankIban', 'IBAN', bankIban)}
+                              aria-label="Copy IBAN"
+                              className="p-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700 shrink-0"
+                            >
+                              {copiedField === 'bankIban' ? (
+                                <Check className="w-3 h-3 text-emerald-700" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="bg-white border border-dashed border-slate-300 rounded-lg p-3 text-xs text-slate-600 space-y-2">
+                      <p>
+                        Bank Account number is not added yet. You can pay via EasyPaisa above or contact Admin on WhatsApp ({bookingPhone}) for Bank IBAN.
+                      </p>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPaidBookingOpen(false);
+                            navigate('admin');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-semibold"
+                        >
+                          <Building2 className="w-3 h-3" />
+                          <span>Add Bank Account in Admin -&gt; Paid Featured</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {jazzcashNumber && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-amber-950">JazzCash Account:</span>
+                    <span className="font-mono font-bold text-slate-900 tabular-nums">{jazzcashNumber}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyPaymentField('jazzcash', 'JazzCash Number', jazzcashNumber)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-[11px] font-semibold text-amber-950"
+                  >
+                    {copiedField === 'jazzcash' ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-700" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+
+              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 leading-relaxed">
+                {siteSettings.paymentInstructions ||
+                  'Send payment via EasyPaisa or Bank Transfer, then share your payment screenshot and ad photos on WhatsApp for instant Paid Featured activation.'}
               </p>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <a
-                  href={`tel:${bookingPhone}`}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold"
+            </div>
+
+            {/* Step 3: Send Receipt & Confirm Booking */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                3. Confirm Payment &amp; Send Screenshot
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input
+                  type="text"
+                  value={bookingAdTitle}
+                  onChange={(e) => setBookingAdTitle(e.target.value)}
+                  placeholder="Your Ad / Product Title (optional)"
+                  className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+                <select
+                  value={bookingPayMethod}
+                  onChange={(e) => setBookingPayMethod(e.target.value as 'EasyPaisa' | 'Bank Transfer' | 'JazzCash')}
+                  aria-label="Payment Method Used"
+                  className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 >
-                  <Phone className="w-3.5 h-3.5" />
-                  <span>Call Booking Desk ({bookingPhone})</span>
-                </a>
+                  <option value="EasyPaisa">Paid via EasyPaisa</option>
+                  <option value="Bank Transfer">Paid via Bank Transfer</option>
+                  {jazzcashNumber && <option value="JazzCash">Paid via JazzCash</option>}
+                </select>
+                <input
+                  type="text"
+                  value={bookingTrxRef}
+                  onChange={(e) => setBookingTrxRef(e.target.value)}
+                  placeholder="Transaction ID / TID (optional)"
+                  className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 {bookingWaNumber && (
                   <a
-                    href={`https://wa.me/${bookingWaNumber}?text=${encodeURIComponent(
-                      'Assalam-o-Alaikum, I want to book a Paid Featured Ad slot on SAB MILE GA.'
-                    )}`}
+                    href={`https://wa.me/${bookingWaNumber}?text=${encodeURIComponent(bookingWhatsAppMessage)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-950 hover:bg-amber-900 text-amber-100 text-xs font-bold"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs"
                   >
-                    <span>WhatsApp for Paid Booking</span>
+                    <span>Send Payment Proof on WhatsApp</span>
                   </a>
                 )}
+                <a
+                  href={`tel:${bookingPhone}`}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-950 hover:bg-amber-900 text-amber-100 text-xs font-bold"
+                >
+                  <Phone className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Call Paid Ads Desk ({bookingPhone})</span>
+                </a>
               </div>
             </div>
           </div>

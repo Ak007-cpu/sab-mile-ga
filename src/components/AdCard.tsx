@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Crown, Heart, ImageOff, Video } from 'lucide-react';
+import { Crown, Heart, ImageOff, Share2, Video } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { formatDetailsSummary } from '../data/categorySpecs';
 import { formatPKR, formatTimeAgo } from '../i18n/translations';
+import { copyTextToClipboard, getAdShareUrl, shareAdViaNative } from '../lib/shareUtils';
 import type { Advertisement } from '../types/marketplace';
 
 interface AdCardProps {
@@ -11,11 +12,19 @@ interface AdCardProps {
 }
 
 export function AdCard({ ad, onSelect }: AdCardProps) {
-  const { favoriteIds, toggleFavorite, navigate, t } = useApp();
+  const { favoriteIds, toggleFavorite, navigate, notify, t } = useApp();
   const [imgError, setImgError] = useState(false);
   const isFav = favoriteIds.includes(ad.id);
   const isDemoAd = Boolean(ad.isDemo || ad.isSample);
   const isPaidFeatured = Boolean(ad.isPaidFeatured);
+
+  const handleShare = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const sharedNatively = await shareAdViaNative(ad);
+    if (sharedNatively) return;
+    const ok = await copyTextToClipboard(getAdShareUrl(ad.id));
+    notify(ok ? t('linkCopied') : 'Could not copy link.', ok ? 'success' : 'error');
+  };
 
   const handleOpen = () => {
     if (onSelect) {
@@ -73,17 +82,28 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleFavorite(ad.id);
-          }}
-          aria-label={isFav ? 'Remove from favorites' : 'Save to favorites'}
-          className="absolute top-2.5 right-2.5 w-10 h-10 rounded-full bg-white/95 border border-slate-200 shadow-xs flex items-center justify-center text-slate-700 hover:text-rose-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-        >
-          <Heart className={`w-4 h-4 ${isFav ? 'fill-rose-600 text-rose-600' : ''}`} />
-        </button>
+        <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleShare}
+            aria-label="Share advertisement link"
+            title={t('copyLink')}
+            className="w-9 h-9 rounded-full bg-white/95 border border-slate-200 shadow-xs flex items-center justify-center text-slate-700 hover:text-emerald-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+          >
+            <Share2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleFavorite(ad.id);
+            }}
+            aria-label={isFav ? 'Remove from favorites' : 'Save to favorites'}
+            className="w-9 h-9 rounded-full bg-white/95 border border-slate-200 shadow-xs flex items-center justify-center text-slate-700 hover:text-rose-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+          >
+            <Heart className={`w-4 h-4 ${isFav ? 'fill-rose-600 text-rose-600' : ''}`} />
+          </button>
+        </div>
       </div>
 
       <div onClick={handleOpen} className="p-4 flex-1 flex flex-col justify-between cursor-pointer">

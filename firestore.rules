@@ -240,7 +240,13 @@ service cloud.firestore {
           'siteName', 'announcementText', 'announcementTextUr', 'showAnnouncement',
           'supportEmail', 'supportPhone', 'apkEnabled', 'apkUrl', 'apkVersion',
           'apkFileName', 'apkFileSize', 'apkReleaseNotes', 'apkUpdatedAt',
-          'demoListingsEnabled', 'demoSeeded', 'updatedAt'
+          'demoListingsEnabled', 'demoSeeded',
+          'easypaisaTitle', 'easypaisaNumber', 'bankName', 'bankAccountTitle',
+          'bankAccountNumber', 'bankIban', 'jazzcashNumber', 'paymentInstructions',
+          'adsterraEnabled', 'adsterraPopunderEnabled', 'adsterraPopunderUrl',
+          'adsterraSocialBarEnabled', 'adsterraSocialBarUrl',
+          'adsterraSmartlinkEnabled', 'adsterraSmartlinkUrl',
+          'updatedAt'
         ]) &&
         data.siteName is string && data.siteName.size() >= 2 && data.siteName.size() <= 80 &&
         (!('announcementText' in data) || (data.announcementText is string && data.announcementText.size() <= 240)) &&
@@ -257,6 +263,21 @@ service cloud.firestore {
         (!('apkUpdatedAt' in data) || (data.apkUpdatedAt is string && data.apkUpdatedAt.size() <= 60)) &&
         (!('demoListingsEnabled' in data) || data.demoListingsEnabled is bool) &&
         (!('demoSeeded' in data) || data.demoSeeded is bool) &&
+        (!('easypaisaTitle' in data) || (data.easypaisaTitle is string && data.easypaisaTitle.size() <= 80)) &&
+        (!('easypaisaNumber' in data) || (data.easypaisaNumber is string && data.easypaisaNumber.size() <= 30)) &&
+        (!('bankName' in data) || (data.bankName is string && data.bankName.size() <= 80)) &&
+        (!('bankAccountTitle' in data) || (data.bankAccountTitle is string && data.bankAccountTitle.size() <= 80)) &&
+        (!('bankAccountNumber' in data) || (data.bankAccountNumber is string && data.bankAccountNumber.size() <= 40)) &&
+        (!('bankIban' in data) || (data.bankIban is string && data.bankIban.size() <= 45)) &&
+        (!('jazzcashNumber' in data) || (data.jazzcashNumber is string && data.jazzcashNumber.size() <= 30)) &&
+        (!('paymentInstructions' in data) || (data.paymentInstructions is string && data.paymentInstructions.size() <= 500)) &&
+        (!('adsterraEnabled' in data) || data.adsterraEnabled is bool) &&
+        (!('adsterraPopunderEnabled' in data) || data.adsterraPopunderEnabled is bool) &&
+        (!('adsterraPopunderUrl' in data) || (data.adsterraPopunderUrl is string && data.adsterraPopunderUrl.size() <= 600 && (data.adsterraPopunderUrl == '' || data.adsterraPopunderUrl.matches('^https://.*')))) &&
+        (!('adsterraSocialBarEnabled' in data) || data.adsterraSocialBarEnabled is bool) &&
+        (!('adsterraSocialBarUrl' in data) || (data.adsterraSocialBarUrl is string && data.adsterraSocialBarUrl.size() <= 600 && (data.adsterraSocialBarUrl == '' || data.adsterraSocialBarUrl.matches('^https://.*')))) &&
+        (!('adsterraSmartlinkEnabled' in data) || data.adsterraSmartlinkEnabled is bool) &&
+        (!('adsterraSmartlinkUrl' in data) || (data.adsterraSmartlinkUrl is string && data.adsterraSmartlinkUrl.size() <= 600 && (data.adsterraSmartlinkUrl == '' || data.adsterraSmartlinkUrl.matches('^https://.*')))) &&
         data.updatedAt is timestamp;
     }
 

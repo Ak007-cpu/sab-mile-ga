@@ -14,10 +14,12 @@ import {
   FolderKanban,
   ImagePlus,
   LayoutDashboard,
+  Link2,
   Loader2,
   Megaphone,
   Plus,
   Search,
+  Share2,
   Shield,
   Smartphone,
   Star,
@@ -34,6 +36,7 @@ import type { AdDetails } from '../data/categorySpecs';
 import { formatPKR, formatTimeAgo } from '../i18n/translations';
 import { auth } from '../lib/firebase';
 import { deleteAdminApkFile, uploadAdminApk, uploadMarketplaceMedia } from '../lib/mediaUpload';
+import { copyTextToClipboard, getAdShareUrl, getWhatsAppShareUrl } from '../lib/shareUtils';
 import { CategorySpecsFields, sanitizeAdDetails } from './CategorySpecsFields';
 import { AdminDemoTab } from './AdminDemoTab';
 import { AdminPaidFeaturedTab } from './AdminPaidFeaturedTab';
@@ -164,6 +167,26 @@ export function AdminDashboardView() {
   const [partnerUploading, setPartnerUploading] = useState(false);
   const [partnerSubmitting, setPartnerSubmitting] = useState(false);
 
+  // Adsterra Monetization Settings
+  const [adsterraEnabled, setAdsterraEnabled] = useState(siteSettings.adsterraEnabled !== false);
+  const [adsterraPopunderEnabled, setAdsterraPopunderEnabled] = useState(siteSettings.adsterraPopunderEnabled !== false);
+  const [adsterraPopunderUrl, setAdsterraPopunderUrl] = useState(
+    siteSettings.adsterraPopunderUrl ?? 'https://abscloud.org/1/5eeac2774631944f269b5872d10bca9a'
+  );
+  const [adsterraSocialBarEnabled, setAdsterraSocialBarEnabled] = useState(
+    siteSettings.adsterraSocialBarEnabled !== false
+  );
+  const [adsterraSocialBarUrl, setAdsterraSocialBarUrl] = useState(
+    siteSettings.adsterraSocialBarUrl ?? 'https://bauval.org/14/ee4d2d7e334504e53d699387123c3f5a'
+  );
+  const [adsterraSmartlinkEnabled, setAdsterraSmartlinkEnabled] = useState(
+    siteSettings.adsterraSmartlinkEnabled !== false
+  );
+  const [adsterraSmartlinkUrl, setAdsterraSmartlinkUrl] = useState(
+    siteSettings.adsterraSmartlinkUrl ?? 'https://araplhn.org/4/135f8fd934759ed5657e3ed9c864c3d6'
+  );
+  const [savingAdsterra, setSavingAdsterra] = useState(false);
+
   // Android APK Management Form
   const [apkEnabled, setApkEnabled] = useState(Boolean(siteSettings.apkEnabled));
   const [apkUrl, setApkUrl] = useState(siteSettings.apkUrl || '');
@@ -181,6 +204,19 @@ export function AdminDashboardView() {
     setShowAnnouncement(Boolean(siteSettings.showAnnouncement));
     setSupportEmail(siteSettings.supportEmail || 'imran007khi@gmail.com');
     setSupportPhone(siteSettings.supportPhone || '03312268497');
+    setAdsterraEnabled(siteSettings.adsterraEnabled !== false);
+    setAdsterraPopunderEnabled(siteSettings.adsterraPopunderEnabled !== false);
+    setAdsterraPopunderUrl(
+      siteSettings.adsterraPopunderUrl ?? 'https://abscloud.org/1/5eeac2774631944f269b5872d10bca9a'
+    );
+    setAdsterraSocialBarEnabled(siteSettings.adsterraSocialBarEnabled !== false);
+    setAdsterraSocialBarUrl(
+      siteSettings.adsterraSocialBarUrl ?? 'https://bauval.org/14/ee4d2d7e334504e53d699387123c3f5a'
+    );
+    setAdsterraSmartlinkEnabled(siteSettings.adsterraSmartlinkEnabled !== false);
+    setAdsterraSmartlinkUrl(
+      siteSettings.adsterraSmartlinkUrl ?? 'https://araplhn.org/4/135f8fd934759ed5657e3ed9c864c3d6'
+    );
     setApkEnabled(Boolean(siteSettings.apkEnabled));
     setApkUrl(siteSettings.apkUrl || '');
     setApkVersion(siteSettings.apkVersion || 'v1.0.0');
@@ -656,6 +692,52 @@ export function AdminDashboardView() {
     }
   };
 
+  const handleSaveAdsterraSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const popUrl = adsterraPopunderUrl.trim().slice(0, 600);
+    const barUrl = adsterraSocialBarUrl.trim().slice(0, 600);
+    const smartUrl = adsterraSmartlinkUrl.trim().slice(0, 600);
+
+    for (const [label, val] of [
+      ['Popunder URL', popUrl],
+      ['SocialBar URL', barUrl],
+      ['Smartlink URL', smartUrl],
+    ] as const) {
+      if (val && !val.startsWith('https://')) {
+        notify(`${label} must start with https://`, 'error');
+        return;
+      }
+    }
+
+    setSavingAdsterra(true);
+    try {
+      await adminSaveWebsiteSettings({
+        siteName: 'SAB MILE GA',
+        showAnnouncement,
+        adsterraEnabled,
+        adsterraPopunderEnabled,
+        adsterraPopunderUrl: popUrl,
+        adsterraSocialBarEnabled,
+        adsterraSocialBarUrl: barUrl,
+        adsterraSmartlinkEnabled,
+        adsterraSmartlinkUrl: smartUrl,
+      });
+      await logActivity(
+        firebaseUser.uid,
+        adminName,
+        'adsterra_settings_updated',
+        'settings',
+        'site',
+        `Updated Adsterra ads (${adsterraEnabled ? 'Enabled' : 'Disabled'}: SocialBar=${adsterraSocialBarEnabled}, Smartlink=${adsterraSmartlinkEnabled}, Popunder=${adsterraPopunderEnabled})`
+      );
+      notify('Adsterra monetization settings saved!', 'success');
+    } catch {
+      notify('Could not save Adsterra settings.', 'error');
+    } finally {
+      setSavingAdsterra(false);
+    }
+  };
+
   const isSafeApkLink = (url: string) => {
     const trimmed = url.trim();
     return trimmed.startsWith('/api/apk/download/') || trimmed.startsWith('https://');
@@ -1058,6 +1140,28 @@ export function AdminDashboardView() {
                           <button
                             type="button"
                             onClick={async () => {
+                              const ok = await copyTextToClipboard(getAdShareUrl(ad.id));
+                              notify(ok ? 'Ad link copied! Paste on WhatsApp or Facebook.' : 'Could not copy link.', ok ? 'success' : 'error');
+                            }}
+                            title="Copy Shareable Ad Link"
+                            className="p-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100"
+                          >
+                            <Link2 className="w-3.5 h-3.5" />
+                          </button>
+
+                          <a
+                            href={getWhatsAppShareUrl(ad)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Share Ad on WhatsApp"
+                            className="p-1.5 rounded-md border border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                          </a>
+
+                          <button
+                            type="button"
+                            onClick={async () => {
                               await adminToggleFeatured(ad.id, !ad.featured);
                               notify(ad.featured ? 'Removed from Featured.' : 'Promoted to Featured!', 'success');
                             }}
@@ -1113,6 +1217,7 @@ export function AdminDashboardView() {
           paidAds={allPaidAds}
           approvedUserAds={allAds}
           categories={adminCats}
+          siteSettings={siteSettings}
           supportPhone={siteSettings.supportPhone}
           notify={notify}
         />
@@ -1408,59 +1513,153 @@ export function AdminDashboardView() {
       {/* TAB: BANNERS & SITE SETTINGS */}
       {tab === 'banners' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <form onSubmit={handleSaveSettings} className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-4 h-fit">
-            <h2 className="text-sm font-bold text-slate-900">Site Announcement &amp; Support Settings</h2>
-            <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
-              <input
-                type="checkbox"
-                checked={showAnnouncement}
-                onChange={(e) => setShowAnnouncement(e.target.checked)}
-                className="rounded border-slate-300 text-emerald-700"
-              />
-              <span>Show top announcement bar</span>
-            </label>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Announcement (English)</label>
-              <input
-                type="text"
-                value={announcementText}
-                onChange={(e) => setAnnouncementText(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Announcement (Urdu)</label>
-              <input
-                type="text"
-                value={announcementTextUr}
-                onChange={(e) => setAnnouncementTextUr(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Support Email</label>
+          <div className="lg:col-span-5 space-y-6">
+            <form onSubmit={handleSaveSettings} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+              <h2 className="text-sm font-bold text-slate-900">Site Announcement &amp; Support Settings</h2>
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
                 <input
-                  type="email"
-                  value={supportEmail}
-                  onChange={(e) => setSupportEmail(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  type="checkbox"
+                  checked={showAnnouncement}
+                  onChange={(e) => setShowAnnouncement(e.target.checked)}
+                  className="rounded border-slate-300 text-emerald-700"
                 />
-              </div>
+                <span>Show top announcement bar</span>
+              </label>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Support Phone</label>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Announcement (English)</label>
                 <input
                   type="text"
-                  value={supportPhone}
-                  onChange={(e) => setSupportPhone(e.target.value)}
+                  value={announcementText}
+                  onChange={(e) => setAnnouncementText(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                 />
               </div>
-            </div>
-            <button type="submit" className="px-5 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold">
-              Save Website Settings
-            </button>
-          </form>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Announcement (Urdu)</label>
+                <input
+                  type="text"
+                  value={announcementTextUr}
+                  onChange={(e) => setAnnouncementTextUr(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Support Email</label>
+                  <input
+                    type="email"
+                    value={supportEmail}
+                    onChange={(e) => setSupportEmail(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Support Phone</label>
+                  <input
+                    type="text"
+                    value={supportPhone}
+                    onChange={(e) => setSupportPhone(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+              <button type="submit" className="px-5 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold">
+                Save Website Settings
+              </button>
+            </form>
+
+            <form onSubmit={handleSaveAdsterraSettings} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">Adsterra Monetization (Pub ID 3601607)</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Control Popunder, SocialBar, and Smartlink placements. Scripts are skipped inside the Admin portal.
+                </p>
+              </div>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs font-bold text-emerald-950 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={adsterraEnabled}
+                  onChange={(e) => setAdsterraEnabled(e.target.checked)}
+                  className="rounded border-slate-300 text-emerald-700"
+                />
+                <span>Master Switch: Enable Adsterra Ads on Website</span>
+              </label>
+
+              <div className="space-y-3 border-t border-slate-100 pt-3">
+                <div className="space-y-1.5">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={adsterraSocialBarEnabled}
+                      onChange={(e) => setAdsterraSocialBarEnabled(e.target.checked)}
+                      className="rounded border-slate-300 text-emerald-700"
+                    />
+                    <span>SocialBar_1 (Placement 32917093)</span>
+                  </label>
+                  <input
+                    type="url"
+                    value={adsterraSocialBarUrl}
+                    onChange={(e) => setAdsterraSocialBarUrl(e.target.value)}
+                    placeholder="https://bauval.org/..."
+                    maxLength={600}
+                    className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={adsterraSmartlinkEnabled}
+                      onChange={(e) => setAdsterraSmartlinkEnabled(e.target.checked)}
+                      className="rounded border-slate-300 text-emerald-700"
+                    />
+                    <span>Smartlink_1 Sponsored Deals (Placement 32917096)</span>
+                  </label>
+                  <input
+                    type="url"
+                    value={adsterraSmartlinkUrl}
+                    onChange={(e) => setAdsterraSmartlinkUrl(e.target.value)}
+                    placeholder="https://araplhn.org/..."
+                    maxLength={600}
+                    className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={adsterraPopunderEnabled}
+                      onChange={(e) => setAdsterraPopunderEnabled(e.target.checked)}
+                      className="rounded border-slate-300 text-emerald-700"
+                    />
+                    <span>Popunder_1 (Placement 32917095)</span>
+                  </label>
+                  <input
+                    type="url"
+                    value={adsterraPopunderUrl}
+                    onChange={(e) => setAdsterraPopunderUrl(e.target.value)}
+                    placeholder="https://abscloud.org/..."
+                    maxLength={600}
+                    className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    Tip: Uncheck Popunder_1 anytime if buyers find click-popups intrusive.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingAdsterra}
+                className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-60"
+              >
+                {savingAdsterra ? 'Saving...' : 'Save Adsterra Settings'}
+              </button>
+            </form>
+          </div>
 
           <div className="lg:col-span-7 space-y-5">
             <form onSubmit={handleSaveBanner} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">

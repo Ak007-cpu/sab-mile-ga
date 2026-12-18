@@ -125,6 +125,22 @@ const DEFAULT_SITE_SETTINGS: WebsiteSettings = {
   supportPhone: '03312268497',
   demoListingsEnabled: true,
   demoSeeded: false,
+  easypaisaTitle: 'Muhammad Imran',
+  easypaisaNumber: '03312268497',
+  bankName: '',
+  bankAccountTitle: 'Muhammad Imran',
+  bankAccountNumber: '',
+  bankIban: '',
+  jazzcashNumber: '',
+  paymentInstructions:
+    'Send your Paid Featured package amount to EasyPaisa or Bank Account below, then WhatsApp the payment screenshot with your ad details for immediate activation.',
+  adsterraEnabled: true,
+  adsterraPopunderEnabled: true,
+  adsterraPopunderUrl: 'https://abscloud.org/1/5eeac2774631944f269b5872d10bca9a',
+  adsterraSocialBarEnabled: true,
+  adsterraSocialBarUrl: 'https://bauval.org/14/ee4d2d7e334504e53d699387123c3f5a',
+  adsterraSmartlinkEnabled: true,
+  adsterraSmartlinkUrl: 'https://araplhn.org/4/135f8fd934759ed5657e3ed9c864c3d6',
 };
 
 const AppContext = createContext<AppContextValue | null>(null);

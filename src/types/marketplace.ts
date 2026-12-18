@@ -286,6 +286,21 @@ export interface WebsiteSettings {
   apkUpdatedAt?: string;
   demoListingsEnabled?: boolean;
   demoSeeded?: boolean;
+  easypaisaTitle?: string;
+  easypaisaNumber?: string;
+  bankName?: string;
+  bankAccountTitle?: string;
+  bankAccountNumber?: string;
+  bankIban?: string;
+  jazzcashNumber?: string;
+  paymentInstructions?: string;
+  adsterraEnabled?: boolean;
+  adsterraPopunderEnabled?: boolean;
+  adsterraPopunderUrl?: string;
+  adsterraSocialBarEnabled?: boolean;
+  adsterraSocialBarUrl?: string;
+  adsterraSmartlinkEnabled?: boolean;
+  adsterraSmartlinkUrl?: string;
   updatedAt?: unknown;
 }
 

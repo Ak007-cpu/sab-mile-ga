@@ -446,6 +446,114 @@ app.get('/api/media/:mediaId', async (req, res) => {
   }
 });
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+interface AdShareMeta {
+  title: string;
+  description: string;
+  price: number;
+  city: string;
+  area: string;
+  image?: string;
+}
+
+async function fetchPublicAdShareMeta(adId: string): Promise<AdShareMeta | null> {
+  if (!firebaseProjectId || !firebaseDatabaseId || !/^[a-zA-Z0-9_-]{2,128}$/.test(adId)) {
+    return null;
+  }
+  const cols = ['ads', 'paid_featured_ads', 'demo_ads'];
+  for (const col of cols) {
+    try {
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        firebaseProjectId
+      )}/databases/${encodeURIComponent(firebaseDatabaseId)}/documents/${col}/${encodeURIComponent(adId)}`;
+      const resp = await fetch(url, { signal: AbortSignal.timeout(1500) });
+      if (!resp.ok) continue;
+      const doc = (await resp.json()) as {
+        fields?: {
+          title?: { stringValue?: string };
+          description?: { stringValue?: string };
+          city?: { stringValue?: string };
+          area?: { stringValue?: string };
+          price?: { integerValue?: string; doubleValue?: number };
+          status?: { stringValue?: string };
+          isActive?: { booleanValue?: boolean };
+          images?: { arrayValue?: { values?: Array<{ stringValue?: string }> } };
+        };
+      };
+      const f = doc.fields;
+      if (!f?.title?.stringValue) continue;
+      if (col === 'ads' && f.status?.stringValue !== 'approved') continue;
+      if (col !== 'ads' && f.isActive?.booleanValue === false) continue;
+
+      const rawPrice = f.price?.integerValue ? Number(f.price.integerValue) : (f.price?.doubleValue ?? 0);
+      const firstImg = f.images?.arrayValue?.values?.[0]?.stringValue;
+      return {
+        title: f.title.stringValue,
+        description: f.description?.stringValue || 'View full details on SAB MILE GA.',
+        price: Number.isFinite(rawPrice) ? rawPrice : 0,
+        city: f.city?.stringValue || 'Pakistan',
+        area: f.area?.stringValue || '',
+        image: firstImg,
+      };
+    } catch {
+      // try next collection
+    }
+  }
+  return null;
+}
+
+function injectAdOpenGraphTags(html: string, origin: string, adId: string, meta: AdShareMeta): string {
+  const formattedPrice = `PKR ${new Intl.NumberFormat('en-PK').format(Math.round(meta.price))}`;
+  const fullTitle = `${meta.title} — ${formattedPrice} | SAB MILE GA`;
+  const locationPart = [meta.area, meta.city].filter(Boolean).join(', ');
+  const rawDesc = `${locationPart ? `${locationPart} · ` : ''}${meta.description.replace(/\s+/g, ' ').trim()}`.slice(0, 200);
+  const pageUrl = `${origin}/ad/${encodeURIComponent(adId)}`;
+
+  const absImage = meta.image
+    ? /^https?:\/\//i.test(meta.image)
+      ? meta.image
+      : `${origin}${meta.image.startsWith('/') ? '' : '/'}${meta.image}`
+    : '';
+
+  const safeTitle = escapeHtml(fullTitle);
+  const safeDesc = escapeHtml(rawDesc);
+  const safeUrl = escapeHtml(pageUrl);
+  const safeImg = absImage ? escapeHtml(absImage) : '';
+
+  let next = html
+    .replace(/<title>[^<]*<\/title>/i, `<title>${safeTitle}</title>`)
+    .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`)
+    .replace(
+      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:title" content="${safeTitle}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:description" content="${safeDesc}" />`
+    );
+
+  const extraTags = [
+    `<meta property="og:url" content="${safeUrl}" />`,
+    ...(safeImg
+      ? [`<meta property="og:image" content="${safeImg}" />`, `<meta name="twitter:image" content="${safeImg}" />`]
+      : []),
+  ].join('\n    ');
+
+  return next.replace('</head>', `    ${extraTags}\n  </head>`);
+}
+
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const message = err instanceof Error ? err.message : 'Upload failed';
   res.status(400).json({ error: message });
@@ -460,10 +568,45 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
+
+    app.get('/ad/:adId', async (req, res, next) => {
+      try {
+        const adId = req.params.adId || '';
+        const meta = await fetchPublicAdShareMeta(adId);
+        if (!meta) {
+          next();
+          return;
+        }
+        const rawHtml = fs.readFileSync(path.resolve(rootDir, 'index.html'), 'utf8');
+        const origin = `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+        const withOg = injectAdOpenGraphTags(rawHtml, origin, adId, meta);
+        const transformed = await vite.transformIndexHtml(req.originalUrl, withOg);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
+      } catch {
+        next();
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(rootDir, 'dist');
     app.use(express.static(distDir));
+    app.get('/ad/:adId', async (req, res) => {
+      const baseHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+      try {
+        const adId = req.params.adId || '';
+        const meta = await fetchPublicAdShareMeta(adId);
+        if (meta) {
+          const origin = `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+          const withOg = injectAdOpenGraphTags(baseHtml, origin, adId, meta);
+          res.status(200).set({ 'Content-Type': 'text/html' }).end(withOg);
+          return;
+        }
+      } catch {
+        // fall through to static html
+      }
+      res.status(200).set({ 'Content-Type': 'text/html' }).end(baseHtml);
+    });
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });

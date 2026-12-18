@@ -1,17 +1,22 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
+  Building2,
   CheckCircle2,
   Crown,
   Edit3,
   Eye,
   EyeOff,
   ImagePlus,
+  Link2,
   Loader2,
   Plus,
   Search,
+  Share2,
+  Smartphone,
   Trash2,
   Video,
+  Wallet,
   X,
 } from 'lucide-react';
 import { DEFAULT_CATEGORIES, PAKISTAN_CITIES } from '../data/categoriesAndCities';
@@ -19,13 +24,16 @@ import type { AdDetails } from '../data/categorySpecs';
 import { HD_PRODUCT_IMAGES } from '../data/demoSeedData';
 import { formatPKR } from '../i18n/translations';
 import { uploadMarketplaceMedia } from '../lib/mediaUpload';
+import { copyTextToClipboard, getAdShareUrl, getWhatsAppShareUrl } from '../lib/shareUtils';
 import {
   adminCreatePaidFeaturedAd,
   adminDeletePaidFeaturedAd,
   adminPromoteUserAdToPaidFeatured,
+  adminSaveWebsiteSettings,
   adminUpdatePaidFeaturedAd,
   computeExpiryDateKey,
   getPakistanDateKey,
+  logActivity,
 } from '../services/marketplaceService';
 import {
   FIELD_LIMITS,
@@ -35,8 +43,10 @@ import {
   type Category,
   type PaidFeaturedAd,
   type PaidPaymentMethod,
+  type WebsiteSettings,
 } from '../types/marketplace';
 import { CategorySpecsFields, sanitizeAdDetails } from './CategorySpecsFields';
+import { ShareAdBar } from './ShareAdBar';
 
 interface AdminPaidFeaturedTabProps {
   adminUid: string;
@@ -44,6 +54,7 @@ interface AdminPaidFeaturedTabProps {
   paidAds: PaidFeaturedAd[];
   approvedUserAds: Advertisement[];
   categories: Category[];
+  siteSettings: WebsiteSettings;
   supportPhone?: string;
   notify: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
@@ -68,6 +79,7 @@ export function AdminPaidFeaturedTab({
   paidAds,
   approvedUserAds,
   categories,
+  siteSettings,
   supportPhone,
   notify,
 }: AdminPaidFeaturedTabProps) {
@@ -76,6 +88,30 @@ export function AdminPaidFeaturedTab({
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'paused' | 'expired'>('all');
+  const [lastPublishedAd, setLastPublishedAd] = useState<PaidFeaturedAd | null>(null);
+
+  // Payment Receiving Accounts (EasyPaisa & Bank)
+  const [paymentEditorOpen, setPaymentEditorOpen] = useState(false);
+  const [easypaisaTitle, setEasypaisaTitle] = useState(siteSettings.easypaisaTitle || 'Muhammad Imran');
+  const [easypaisaNumber, setEasypaisaNumber] = useState(siteSettings.easypaisaNumber || supportPhone || '03312268497');
+  const [bankName, setBankName] = useState(siteSettings.bankName || '');
+  const [bankAccountTitle, setBankAccountTitle] = useState(siteSettings.bankAccountTitle || 'Muhammad Imran');
+  const [bankAccountNumber, setBankAccountNumber] = useState(siteSettings.bankAccountNumber || '');
+  const [bankIban, setBankIban] = useState(siteSettings.bankIban || '');
+  const [jazzcashNumber, setJazzcashNumber] = useState(siteSettings.jazzcashNumber || '');
+  const [paymentInstructions, setPaymentInstructions] = useState(siteSettings.paymentInstructions || '');
+  const [savingAccounts, setSavingAccounts] = useState(false);
+
+  useEffect(() => {
+    setEasypaisaTitle(siteSettings.easypaisaTitle || 'Muhammad Imran');
+    setEasypaisaNumber(siteSettings.easypaisaNumber || supportPhone || '03312268497');
+    setBankName(siteSettings.bankName || '');
+    setBankAccountTitle(siteSettings.bankAccountTitle || 'Muhammad Imran');
+    setBankAccountNumber(siteSettings.bankAccountNumber || '');
+    setBankIban(siteSettings.bankIban || '');
+    setJazzcashNumber(siteSettings.jazzcashNumber || '');
+    setPaymentInstructions(siteSettings.paymentInstructions || '');
+  }, [siteSettings, supportPhone]);
 
   // Create / Edit Paid Ad Modal
   const [formOpen, setFormOpen] = useState(false);
@@ -363,7 +399,8 @@ export function AdminPaidFeaturedTab({
         await adminUpdatePaidFeaturedAd(adminUid, adminName, editingPaidAd.id, payload);
         notify('Paid Featured Ad updated.', 'success');
       } else {
-        await adminCreatePaidFeaturedAd(adminUid, adminName, payload);
+        const created = await adminCreatePaidFeaturedAd(adminUid, adminName, payload);
+        setLastPublishedAd(created);
         notify('Paid Featured Ad published to Featured Panel!', 'success');
       }
       setFormOpen(false);
@@ -389,7 +426,7 @@ export function AdminPaidFeaturedTab({
     const days = Math.max(1, Math.min(365, Math.round(Number(promoteDuration) || 7)));
     setPromoteSubmitting(true);
     try {
-      await adminPromoteUserAdToPaidFeatured(
+      const promoted = await adminPromoteUserAdToPaidFeatured(
         { uid: adminUid, displayName: adminName },
         targetAd,
         {
@@ -401,6 +438,7 @@ export function AdminPaidFeaturedTab({
           expiresDate: computeExpiryDateKey(days),
         }
       );
+      setLastPublishedAd(promoted);
       setPromoteOpen(false);
       setPromoteTargetId('');
       setPromotePayRef('');
@@ -450,6 +488,249 @@ export function AdminPaidFeaturedTab({
             <span>Post Paid Featured Ad</span>
           </button>
         </div>
+      </div>
+
+      {lastPublishedAd && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-bold text-emerald-950">
+                Shareable Link Ready: &quot;{lastPublishedAd.title}&quot;
+              </p>
+              <p className="text-xs text-emerald-800">
+                Copy this link or post directly to WhatsApp &amp; Facebook.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLastPublishedAd(null)}
+              className="p-1.5 rounded-lg text-emerald-800 hover:bg-emerald-100"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <ShareAdBar compact ad={lastPublishedAd} />
+        </div>
+      )}
+
+      {/* Receiving Payment Accounts Card (Bank & EasyPaisa) */}
+      <div className="bg-white border border-amber-200 rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center shrink-0">
+              <Wallet className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Receiving Payment Accounts (Bank &amp; EasyPaisa for Featured Ads)
+              </h3>
+              <p className="text-xs text-slate-500">
+                These exact Bank &amp; EasyPaisa details are displayed publicly to advertisers inside &quot;Book Paid Slot&quot;.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPaymentEditorOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-bold"
+          >
+            <Edit3 className="w-3.5 h-3.5" />
+            <span>{paymentEditorOpen ? 'Close Editor' : 'Edit Bank & EasyPaisa'}</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 font-bold text-emerald-900">
+              <Smartphone className="w-4 h-4" />
+              <span>EasyPaisa Account</span>
+            </div>
+            <p className="text-slate-800">
+              Title: <span className="font-semibold">{easypaisaTitle || 'Not set'}</span>
+            </p>
+            <p className="text-slate-800 tabular-nums">
+              Number: <span className="font-bold text-emerald-950">{easypaisaNumber || 'Not set'}</span>
+            </p>
+            {jazzcashNumber && (
+              <p className="text-slate-700 tabular-nums">
+                JazzCash: <span className="font-semibold">{jazzcashNumber}</span>
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 font-bold text-slate-900">
+              <Building2 className="w-4 h-4 text-amber-800" />
+              <span>Bank Account Transfer</span>
+            </div>
+            {bankAccountNumber || bankIban ? (
+              <>
+                <p className="text-slate-800">
+                  Bank: <span className="font-semibold">{bankName || 'Bank Account'}</span> · Title:{' '}
+                  <span className="font-semibold">{bankAccountTitle || '—'}</span>
+                </p>
+                {bankAccountNumber && (
+                  <p className="text-slate-800 tabular-nums">
+                    Account No: <span className="font-bold text-slate-950">{bankAccountNumber}</span>
+                  </p>
+                )}
+                {bankIban && (
+                  <p className="text-slate-700 font-mono text-[11px]">
+                    IBAN: <span className="font-semibold">{bankIban}</span>
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-amber-800 font-medium">
+                Bank account number not entered yet — click &quot;Edit Bank &amp; EasyPaisa&quot; to add your bank name, account number &amp; IBAN.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {paymentEditorOpen && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSavingAccounts(true);
+              try {
+                await adminSaveWebsiteSettings({
+                  siteName: siteSettings.siteName || 'SAB MILE GA',
+                  showAnnouncement: siteSettings.showAnnouncement !== false,
+                  easypaisaTitle: easypaisaTitle.trim().slice(0, 80),
+                  easypaisaNumber: easypaisaNumber.trim().slice(0, 30),
+                  bankName: bankName.trim().slice(0, 80),
+                  bankAccountTitle: bankAccountTitle.trim().slice(0, 80),
+                  bankAccountNumber: bankAccountNumber.trim().slice(0, 40),
+                  bankIban: bankIban.trim().slice(0, 45),
+                  jazzcashNumber: jazzcashNumber.trim().slice(0, 30),
+                  paymentInstructions: paymentInstructions.trim().slice(0, 500),
+                });
+                await logActivity(
+                  adminUid,
+                  adminName,
+                  'payment_accounts_updated',
+                  'settings',
+                  'site',
+                  'Updated Featured Ads Bank & EasyPaisa receiving accounts'
+                );
+                setPaymentEditorOpen(false);
+                notify('Bank & EasyPaisa payment details saved and updated live!', 'success');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Could not save payment accounts.', 'error');
+              } finally {
+                setSavingAccounts(false);
+              }
+            }}
+            className="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"
+          >
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">EasyPaisa Account Title</label>
+              <input
+                type="text"
+                maxLength={80}
+                value={easypaisaTitle}
+                onChange={(e) => setEasypaisaTitle(e.target.value)}
+                placeholder="e.g. Muhammad Imran"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">EasyPaisa Account Number</label>
+              <input
+                type="text"
+                maxLength={30}
+                value={easypaisaNumber}
+                onChange={(e) => setEasypaisaNumber(e.target.value)}
+                placeholder="03312268497"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">JazzCash Number (Optional)</label>
+              <input
+                type="text"
+                maxLength={30}
+                value={jazzcashNumber}
+                onChange={(e) => setJazzcashNumber(e.target.value)}
+                placeholder="03XX-XXXXXXX"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Bank Name</label>
+              <input
+                type="text"
+                maxLength={80}
+                value={bankName}
+                onChange={(e) => setBankName(e.target.value)}
+                placeholder="e.g. Meezan Bank / HBL / UBL"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Bank Account Title</label>
+              <input
+                type="text"
+                maxLength={80}
+                value={bankAccountTitle}
+                onChange={(e) => setBankAccountTitle(e.target.value)}
+                placeholder="e.g. Muhammad Imran"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Bank Account Number</label>
+              <input
+                type="text"
+                maxLength={40}
+                value={bankAccountNumber}
+                onChange={(e) => setBankAccountNumber(e.target.value)}
+                placeholder="Account Number"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Bank IBAN (Optional)</label>
+              <input
+                type="text"
+                maxLength={45}
+                value={bankIban}
+                onChange={(e) => setBankIban(e.target.value)}
+                placeholder="PKXX XXXX XXXX XXXX XXXX XXXX"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Payment Instructions for Advertisers</label>
+              <input
+                type="text"
+                maxLength={500}
+                value={paymentInstructions}
+                onChange={(e) => setPaymentInstructions(e.target.value)}
+                placeholder="Send payment and WhatsApp screenshot to activate..."
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-3 flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPaymentEditorOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingAccounts}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-60"
+              >
+                {savingAccounts && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Save Bank &amp; EasyPaisa Details</span>
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* KPI Metrics */}
@@ -585,6 +866,26 @@ export function AdminPaidFeaturedTab({
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ok = await copyTextToClipboard(getAdShareUrl(item.id));
+                            notify(ok ? 'Paid ad link copied! Paste on WhatsApp or Facebook.' : 'Could not copy link.', ok ? 'success' : 'error');
+                          }}
+                          title="Copy Shareable Ad Link"
+                          className="p-1.5 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-100"
+                        >
+                          <Link2 className="w-3.5 h-3.5" />
+                        </button>
+                        <a
+                          href={getWhatsAppShareUrl(item)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Share on WhatsApp"
+                          className="p-1.5 rounded-md border border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                        </a>
                         <button
                           type="button"
                           onClick={async () => {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { CheckCircle2, Download, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Download, ExternalLink, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { isValidAdsterraHttpsUrl } from './AdsterraManager';
 import { BrandLogo } from './BrandLogo';
 
 export function Footer() {
@@ -100,6 +101,21 @@ export function Footer() {
                       {lang === 'ur' ? 'اینڈرائیڈ ایپ ڈاؤن لوڈ کریں' : 'Download Android App'}
                       {siteSettings.apkVersion ? ` (${siteSettings.apkVersion})` : ''}
                     </span>
+                  </a>
+                </div>
+              )}
+            {siteSettings.adsterraEnabled !== false &&
+              siteSettings.adsterraSmartlinkEnabled !== false &&
+              isValidAdsterraHttpsUrl(siteSettings.adsterraSmartlinkUrl) && (
+                <div className="pt-1">
+                  <a
+                    href={isValidAdsterraHttpsUrl(siteSettings.adsterraSmartlinkUrl) as string}
+                    target="_blank"
+                    rel="noopener noreferrer sponsored"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 hover:text-amber-800 hover:underline"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>{lang === 'ur' ? 'اسپانسرڈ آفرز دیکھیں' : 'Sponsored Partner Deals'}</span>
                   </a>
                 </div>
               )}
