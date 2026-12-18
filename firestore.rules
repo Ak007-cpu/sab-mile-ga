@@ -99,7 +99,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'ownerId', 'ownerName', 'ownerPhoto', 'title', 'description',
           'categoryId', 'categoryName', 'subcategory', 'price', 'negotiable',
-          'condition', 'city', 'area', 'contactPhone', 'images', 'videoUrl',
+          'condition', 'city', 'area', 'contactPhone', 'images', 'videoUrl', 'externalUrl',
           'status', 'featured', 'rejectionReason', 'viewsCount', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
@@ -120,6 +120,7 @@ service cloud.firestore {
         data.images is list && data.images.size() >= 1 && data.images.size() <= 8 &&
         data.images[0] is string && data.images[0].size() <= 600 &&
         (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 600)) &&
+        (!('externalUrl' in data) || (data.externalUrl is string && data.externalUrl.size() <= 600 && data.externalUrl.matches('^https?://.*'))) &&
         data.status in ['pending', 'approved', 'rejected', 'sold'] &&
         data.featured is bool &&
         (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300)) &&
@@ -187,7 +188,7 @@ service cloud.firestore {
 
     function isValidBanner(data) {
       return data.keys().hasAll(['id', 'title', 'titleUr', 'subtitle', 'subtitleUr', 'ctaText', 'ctaTextUr', 'isActive', 'order', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'title', 'titleUr', 'subtitle', 'subtitleUr', 'ctaText', 'ctaTextUr', 'targetCategory', 'isActive', 'order', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'title', 'titleUr', 'subtitle', 'subtitleUr', 'ctaText', 'ctaTextUr', 'targetCategory', 'imageUrl', 'externalUrl', 'isActive', 'order', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
         data.titleUr is string && data.titleUr.size() >= 2 && data.titleUr.size() <= 140 &&
@@ -196,6 +197,8 @@ service cloud.firestore {
         data.ctaText is string && data.ctaText.size() <= 50 &&
         data.ctaTextUr is string && data.ctaTextUr.size() <= 60 &&
         (!('targetCategory' in data) || (data.targetCategory is string && data.targetCategory.size() <= 64)) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 600)) &&
+        (!('externalUrl' in data) || (data.externalUrl is string && data.externalUrl.size() <= 600 && data.externalUrl.matches('^https?://.*'))) &&
         data.isActive is bool &&
         data.order is number && data.order >= 0 && data.order <= 100 &&
         data.createdAt is timestamp &&
@@ -248,6 +251,16 @@ service cloud.firestore {
         isValidStatId(data.id) &&
         data.count is number && data.count >= 1 &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidMediaAsset(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'contentType', 'dataBase64', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'contentType', 'dataBase64', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.contentType is string && data.contentType in ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] &&
+        data.dataBase64 is string && data.dataBase64.size() >= 10 && data.dataBase64.size() <= 650000 &&
+        data.createdAt is timestamp;
     }
 
     // --- Collection Rules ---
@@ -382,7 +395,7 @@ service cloud.firestore {
         incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        (isAdmin() || (incoming().status == 'pending' && incoming().featured == false && incoming().viewsCount == 0));
+        (isAdmin() || (incoming().status == 'pending' && incoming().featured == false && incoming().viewsCount == 0 && !('externalUrl' in incoming())));
 
       allow update: if isValidId(adId) &&
         isSignedIn() &&
@@ -595,6 +608,27 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']);
 
       allow delete: if false;
+    }
+
+    // 11. Persistent Media Assets (single-doc get by ID, no collection listing)
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if false;
+
+      allow create: if isValidId(mediaId) &&
+        isSignedIn() &&
+        isNotSuspended() &&
+        isValidMediaAsset(incoming()) &&
+        incoming().id == mediaId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isValidId(mediaId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().ownerId == request.auth.uid)
+      );
     }
   }
 }

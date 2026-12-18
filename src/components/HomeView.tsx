@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Download, MapPin, Search, SlidersHorizontal, Smartphone } from 'lucide-react';
+import { ArrowRight, Download, ExternalLink, MapPin, Search, SlidersHorizontal, Smartphone } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { PAKISTAN_CITIES } from '../data/categoriesAndCities';
 import { HERO_BANNER_IMAGE } from '../data/sampleAds';
@@ -65,6 +65,10 @@ export function HomeView() {
   };
 
   const activeBanner = banners[0];
+  const partnerBanners = useMemo(
+    () => banners.filter((b) => Boolean(b.imageUrl || b.externalUrl)),
+    [banners]
+  );
   const displayedCategories = showAllCats ? categories : categories.slice(0, 10);
 
   return (
@@ -284,6 +288,66 @@ export function HomeView() {
           ))}
         </div>
       </section>
+
+      {/* Admin-Published Partner & Promotional Banners */}
+      {partnerBanners.length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {partnerBanners.map((b) => (
+              <div
+                key={b.id}
+                className="bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col sm:flex-row items-stretch"
+              >
+                {b.imageUrl && (
+                  <div className="sm:w-44 h-40 sm:h-auto bg-slate-100 shrink-0">
+                    <img
+                      src={b.imageUrl}
+                      alt={lang === 'ur' ? b.titleUr : b.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+                <div className="p-5 flex-1 flex flex-col justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800 mb-1">
+                      Partner Promotion
+                    </p>
+                    <h3 className={`text-base font-bold text-slate-900 ${lang === 'ur' ? 'font-urdu' : ''}`}>
+                      {lang === 'ur' ? b.titleUr || b.title : b.title}
+                    </h3>
+                    {(b.subtitle || b.subtitleUr) && (
+                      <p className={`text-xs text-slate-600 mt-1 ${lang === 'ur' ? 'font-urdu' : ''}`}>
+                        {lang === 'ur' ? b.subtitleUr || b.subtitle : b.subtitle}
+                      </p>
+                    )}
+                  </div>
+                  {b.externalUrl && /^https?:\/\//i.test(b.externalUrl) ? (
+                    <a
+                      href={b.externalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 hover:underline w-fit"
+                    >
+                      <span>{lang === 'ur' ? b.ctaTextUr || b.ctaText : b.ctaText || 'Visit Partner'}</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => navigate('browse', b.targetCategory ? { categoryId: b.targetCategory } : undefined)}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 hover:underline w-fit"
+                    >
+                      <span>{lang === 'ur' ? b.ctaTextUr || b.ctaText : b.ctaText || 'Explore'}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Featured Advertisements */}
       {featuredAds.length > 0 && (

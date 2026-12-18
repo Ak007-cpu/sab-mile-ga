@@ -7,9 +7,12 @@ import {
   Check,
   Download,
   Edit3,
+  ExternalLink,
   Eye,
   FolderKanban,
+  ImagePlus,
   LayoutDashboard,
+  Loader2,
   Megaphone,
   Plus,
   Search,
@@ -23,10 +26,10 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { DEFAULT_CATEGORIES } from '../data/categoriesAndCities';
+import { DEFAULT_CATEGORIES, PAKISTAN_CITIES } from '../data/categoriesAndCities';
 import { formatPKR, formatTimeAgo } from '../i18n/translations';
 import { auth } from '../lib/firebase';
-import { deleteAdminApkFile, uploadAdminApk } from '../lib/mediaUpload';
+import { deleteAdminApkFile, uploadAdminApk, uploadMarketplaceMedia } from '../lib/mediaUpload';
 import {
   adminDeleteBanner,
   adminDeleteCategory,
@@ -38,6 +41,7 @@ import {
   adminToggleFeatured,
   adminUpdateAdFull,
   adminUpdateReport,
+  createAdvertisement,
   deleteAdvertisement,
   getPakistanDateKey,
   grantAdminRole,
@@ -54,6 +58,7 @@ import {
 } from '../services/marketplaceService';
 import {
   BOOTSTRAP_ADMIN_EMAIL,
+  FIELD_LIMITS,
   type ActivityLog,
   type AdminRole,
   type AdStatus,
@@ -114,11 +119,34 @@ export function AdminDashboardView() {
   const [bannerSubUr, setBannerSubUr] = useState('');
   const [bannerCta, setBannerCta] = useState('Browse Ads');
   const [bannerCtaUr, setBannerCtaUr] = useState('اشتہارات دیکھیں');
+  const [bannerImageUrl, setBannerImageUrl] = useState('');
+  const [bannerExternalUrl, setBannerExternalUrl] = useState('');
+  const [bannerImgUploading, setBannerImgUploading] = useState(false);
   const [announcementText, setAnnouncementText] = useState(siteSettings.announcementText || '');
   const [announcementTextUr, setAnnouncementTextUr] = useState(siteSettings.announcementTextUr || '');
   const [showAnnouncement, setShowAnnouncement] = useState(siteSettings.showAnnouncement);
   const [supportEmail, setSupportEmail] = useState(siteSettings.supportEmail || 'imran007khi@gmail.com');
   const [supportPhone, setSupportPhone] = useState(siteSettings.supportPhone || '03312268497');
+
+  // Admin Sponsored / Partner Ad Publisher Modal
+  const [partnerModalOpen, setPartnerModalOpen] = useState(false);
+  const [partnerSellerName, setPartnerSellerName] = useState('');
+  const [partnerTitle, setPartnerTitle] = useState('');
+  const [partnerCategoryId, setPartnerCategoryId] = useState(DEFAULT_CATEGORIES[0].id);
+  const [partnerSubcategory, setPartnerSubcategory] = useState(DEFAULT_CATEGORIES[0].subcategories[0]);
+  const [partnerCondition, setPartnerCondition] = useState<'New' | 'Used'>('New');
+  const [partnerPrice, setPartnerPrice] = useState('');
+  const [partnerNegotiable, setPartnerNegotiable] = useState(true);
+  const [partnerCity, setPartnerCity] = useState(PAKISTAN_CITIES[0].name);
+  const [partnerArea, setPartnerArea] = useState(PAKISTAN_CITIES[0].areas[0]);
+  const [partnerPhone, setPartnerPhone] = useState('03312268497');
+  const [partnerDesc, setPartnerDesc] = useState('');
+  const [partnerExternalUrl, setPartnerExternalUrl] = useState('');
+  const [partnerImageInput, setPartnerImageInput] = useState('');
+  const [partnerImages, setPartnerImages] = useState<string[]>([]);
+  const [partnerFeatured, setPartnerFeatured] = useState(true);
+  const [partnerUploading, setPartnerUploading] = useState(false);
+  const [partnerSubmitting, setPartnerSubmitting] = useState(false);
 
   // Android APK Management Form
   const [apkEnabled, setApkEnabled] = useState(Boolean(siteSettings.apkEnabled));
@@ -417,9 +445,30 @@ export function AdminDashboardView() {
     }
   };
 
+  const handleBannerImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBannerImgUploading(true);
+    try {
+      const url = await uploadMarketplaceMedia(file, 'ads');
+      setBannerImageUrl(url);
+      notify('Banner image uploaded.', 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Banner image upload failed.', 'error');
+    } finally {
+      setBannerImgUploading(false);
+    }
+  };
+
   const handleSaveBanner = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = `banner_${Date.now()}`;
+    const trimmedExt = bannerExternalUrl.trim();
+    if (trimmedExt && !/^https?:\/\//i.test(trimmedExt)) {
+      notify('External link must start with https:// or http://', 'error');
+      return;
+    }
     try {
       await adminSaveBanner(
         {
@@ -428,8 +477,10 @@ export function AdminDashboardView() {
           titleUr: bannerTitleUr.trim() || bannerTitle.trim(),
           subtitle: bannerSub.trim(),
           subtitleUr: bannerSubUr.trim() || bannerSub.trim(),
-          ctaText: bannerCta.trim() || 'Browse',
+          ctaText: bannerCta.trim() || 'Visit Link',
           ctaTextUr: bannerCtaUr.trim() || 'دیکھیں',
+          imageUrl: bannerImageUrl.trim() || undefined,
+          externalUrl: trimmedExt || undefined,
           isActive: true,
           order: banners.length + 1,
         },
@@ -439,9 +490,112 @@ export function AdminDashboardView() {
       setBannerTitleUr('');
       setBannerSub('');
       setBannerSubUr('');
-      notify('Banner created.', 'success');
+      setBannerImageUrl('');
+      setBannerExternalUrl('');
+      notify('Partner banner published.', 'success');
     } catch {
       notify('Could not save banner.', 'error');
+    }
+  };
+
+  const activePartnerCategories = adminCats.length > 0 ? adminCats : DEFAULT_CATEGORIES;
+  const currentPartnerCat = activePartnerCategories.find((c) => c.id === partnerCategoryId) || activePartnerCategories[0];
+  const currentPartnerCity = PAKISTAN_CITIES.find((c) => c.name === partnerCity) || PAKISTAN_CITIES[0];
+
+  const handlePartnerPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    const remaining = FIELD_LIMITS.AD_IMAGES_MAX - partnerImages.length;
+    if (remaining <= 0) {
+      notify(`Maximum ${FIELD_LIMITS.AD_IMAGES_MAX} photos allowed.`, 'info');
+      return;
+    }
+    setPartnerUploading(true);
+    try {
+      for (const file of Array.from(files).slice(0, remaining)) {
+        const url = await uploadMarketplaceMedia(file, 'ads');
+        setPartnerImages((prev) => (prev.length < FIELD_LIMITS.AD_IMAGES_MAX ? [...prev, url] : prev));
+      }
+      notify('Photo(s) added.', 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Photo upload failed.', 'error');
+    } finally {
+      setPartnerUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleAddPartnerImageUrl = () => {
+    const clean = partnerImageInput.trim();
+    if (!/^https?:\/\//i.test(clean) && !clean.startsWith('/uploads/')) {
+      notify('Enter a valid https:// image URL.', 'error');
+      return;
+    }
+    if (partnerImages.length >= FIELD_LIMITS.AD_IMAGES_MAX) {
+      notify(`Maximum ${FIELD_LIMITS.AD_IMAGES_MAX} photos allowed.`, 'info');
+      return;
+    }
+    setPartnerImages((prev) => [...prev, clean]);
+    setPartnerImageInput('');
+  };
+
+  const handleCreatePartnerAd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (partnerTitle.trim().length < FIELD_LIMITS.AD_TITLE_MIN) {
+      notify('Title must be at least 3 characters.', 'error');
+      return;
+    }
+    if (partnerDesc.trim().length < FIELD_LIMITS.AD_DESC_MIN) {
+      notify('Description must be at least 10 characters.', 'error');
+      return;
+    }
+    if (partnerImages.length === 0) {
+      notify('Please upload or add at least 1 photo URL.', 'error');
+      return;
+    }
+    const cleanExtUrl = partnerExternalUrl.trim();
+    if (cleanExtUrl && !/^https?:\/\//i.test(cleanExtUrl)) {
+      notify('Partner Website URL must start with https:// or http://', 'error');
+      return;
+    }
+
+    setPartnerSubmitting(true);
+    try {
+      await createAdvertisement(
+        {
+          uid: firebaseUser.uid,
+          displayName: partnerSellerName.trim() || adminName,
+          isAdmin: true,
+        },
+        {
+          title: partnerTitle.trim(),
+          description: partnerDesc.trim(),
+          categoryId: currentPartnerCat.id,
+          categoryName: currentPartnerCat.name,
+          subcategory: partnerSubcategory || currentPartnerCat.subcategories?.[0] || 'General',
+          price: Math.max(0, Math.round(Number(partnerPrice) || 0)),
+          negotiable: partnerNegotiable,
+          condition: partnerCondition,
+          city: partnerCity,
+          area: partnerArea,
+          contactPhone: partnerPhone.trim() || '03312268497',
+          images: partnerImages,
+          externalUrl: cleanExtUrl || undefined,
+          featured: partnerFeatured,
+        }
+      );
+      setPartnerModalOpen(false);
+      setPartnerSellerName('');
+      setPartnerTitle('');
+      setPartnerPrice('');
+      setPartnerDesc('');
+      setPartnerExternalUrl('');
+      setPartnerImages([]);
+      notify('Partner / Sponsored advertisement published live!', 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not publish partner advertisement.', 'error');
+    } finally {
+      setPartnerSubmitting(false);
     }
   };
 
@@ -765,19 +919,29 @@ export function AdminDashboardView() {
               />
             </div>
 
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-              {(['all', 'pending', 'approved', 'rejected', 'sold'] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setAdStatusFilter(st)}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md capitalize ${
-                    adStatusFilter === st ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-                  }`}
-                >
-                  {st}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                {(['all', 'pending', 'approved', 'rejected', 'sold'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setAdStatusFilter(st)}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-md capitalize ${
+                      adStatusFilter === st ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPartnerModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Post Partner / Sponsored Ad</span>
+              </button>
             </div>
           </div>
 
@@ -1233,14 +1397,17 @@ export function AdminDashboardView() {
 
           <div className="lg:col-span-7 space-y-5">
             <form onSubmit={handleSaveBanner} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
-              <h2 className="text-sm font-bold text-slate-900">Add Homepage Hero Banner</h2>
+              <h2 className="text-sm font-bold text-slate-900">Add Homepage Hero or External Partner Banner</h2>
+              <p className="text-xs text-slate-500">
+                Add a promotional headline, optional banner image, and optional external website link to showcase partner websites.
+              </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   type="text"
                   required
                   value={bannerTitle}
                   onChange={(e) => setBannerTitle(e.target.value)}
-                  placeholder="Headline (English)"
+                  placeholder="Headline (English) *"
                   className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
                 />
                 <input
@@ -1264,6 +1431,34 @@ export function AdminDashboardView() {
                   placeholder="Subtitle (Urdu)"
                   className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
                 />
+                <input
+                  type="text"
+                  value={bannerCta}
+                  onChange={(e) => setBannerCta(e.target.value)}
+                  placeholder="Button text (e.g., Visit Partner)"
+                  className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+                <input
+                  type="url"
+                  value={bannerExternalUrl}
+                  onChange={(e) => setBannerExternalUrl(e.target.value)}
+                  placeholder="External Website Link (https://... optional)"
+                  className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <input
+                  type="text"
+                  value={bannerImageUrl}
+                  onChange={(e) => setBannerImageUrl(e.target.value)}
+                  placeholder="Banner Image URL (or upload image)"
+                  className="flex-1 min-w-[200px] px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
+                  {bannerImgUploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
+                  <span>{bannerImgUploading ? 'Uploading...' : 'Upload Image'}</span>
+                  <input type="file" accept="image/*" disabled={bannerImgUploading} onChange={handleBannerImageUpload} className="sr-only" />
+                </label>
               </div>
               <button type="submit" className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold">
                 Publish Banner
@@ -1273,9 +1468,20 @@ export function AdminDashboardView() {
             <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
               {banners.map((b) => (
                 <div key={b.id} className="p-4 flex items-center justify-between gap-4 text-xs">
-                  <div>
-                    <p className="font-bold text-slate-900">{b.title}</p>
-                    <p className="text-slate-500">{b.subtitle}</p>
+                  <div className="flex items-center gap-3 min-w-0">
+                    {b.imageUrl && (
+                      <img src={b.imageUrl} alt={b.title} className="w-16 h-12 rounded-lg object-cover border border-slate-200 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 truncate">{b.title}</p>
+                      <p className="text-slate-500 truncate">{b.subtitle}</p>
+                      {b.externalUrl && (
+                        <p className="text-emerald-700 font-medium truncate flex items-center gap-1 mt-0.5">
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                          <span>{b.externalUrl}</span>
+                        </p>
+                      )}
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -1283,7 +1489,7 @@ export function AdminDashboardView() {
                       await adminDeleteBanner(b.id);
                       notify('Banner deleted.', 'info');
                     }}
-                    className="px-2.5 py-1 rounded border border-rose-200 text-rose-700"
+                    className="px-2.5 py-1 rounded border border-rose-200 text-rose-700 shrink-0"
                   >
                     Delete
                   </button>
@@ -1599,6 +1805,271 @@ export function AdminDashboardView() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Post Sponsored / Partner Ad Modal */}
+      {partnerModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreatePartnerAd}
+            className="bg-white border border-slate-200 rounded-2xl p-6 max-w-2xl w-full space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Publish Partner / Sponsored Advertisement</h3>
+                <p className="text-xs text-slate-500">
+                  Post genuine partner or store listings with a custom seller name and optional website link — goes live immediately.
+                </p>
+              </div>
+              <button type="button" onClick={() => setPartnerModalOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Seller / Business Name *</label>
+                <input
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={partnerSellerName}
+                  onChange={(e) => setPartnerSellerName(e.target.value)}
+                  placeholder="e.g., Karachi Mobile Center"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Contact Phone *</label>
+                <input
+                  type="tel"
+                  required
+                  maxLength={25}
+                  value={partnerPhone}
+                  onChange={(e) => setPartnerPhone(e.target.value)}
+                  placeholder="03312268497"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Advertisement Title *</label>
+              <input
+                type="text"
+                required
+                minLength={3}
+                maxLength={120}
+                value={partnerTitle}
+                onChange={(e) => setPartnerTitle(e.target.value)}
+                placeholder="e.g., Samsung Galaxy S24 Ultra PTA Approved — Official Warranty"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Category *</label>
+                <select
+                  value={partnerCategoryId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setPartnerCategoryId(nextId);
+                    const found = activePartnerCategories.find((c) => c.id === nextId);
+                    setPartnerSubcategory(found?.subcategories?.[0] || 'General');
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                >
+                  {activePartnerCategories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Subcategory *</label>
+                <select
+                  value={partnerSubcategory}
+                  onChange={(e) => setPartnerSubcategory(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                >
+                  {(currentPartnerCat.subcategories?.length ? currentPartnerCat.subcategories : ['General']).map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Price (PKR) *</label>
+                <input
+                  type="number"
+                  required
+                  min={0}
+                  value={partnerPrice}
+                  onChange={(e) => setPartnerPrice(e.target.value)}
+                  placeholder="250000"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">City *</label>
+                <select
+                  value={partnerCity}
+                  onChange={(e) => {
+                    const nextCity = e.target.value;
+                    setPartnerCity(nextCity);
+                    const found = PAKISTAN_CITIES.find((c) => c.name === nextCity);
+                    setPartnerArea(found?.areas?.[0] || 'Main City');
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                >
+                  {PAKISTAN_CITIES.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Area *</label>
+                <select
+                  value={partnerArea}
+                  onChange={(e) => setPartnerArea(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                >
+                  {(currentPartnerCity.areas?.length ? currentPartnerCity.areas : ['Main City']).map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Condition</label>
+                <select
+                  value={partnerCondition}
+                  onChange={(e) => setPartnerCondition(e.target.value as 'New' | 'Used')}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                >
+                  <option value="New">New</option>
+                  <option value="Used">Used</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Partner / Original Website Link (optional https://...)
+              </label>
+              <input
+                type="url"
+                value={partnerExternalUrl}
+                onChange={(e) => setPartnerExternalUrl(e.target.value)}
+                placeholder="https://partner-store.pk/product"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Description *</label>
+              <textarea
+                rows={3}
+                required
+                minLength={10}
+                maxLength={4000}
+                value={partnerDesc}
+                onChange={(e) => setPartnerDesc(e.target.value)}
+                placeholder="Write authentic product details, specs, warranty, and pickup location..."
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+
+            {/* Photos Upload or External Image URL */}
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700">Photos (Upload or paste https:// image URL) *</label>
+              <div className="flex flex-wrap gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
+                  {partnerUploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
+                  <span>{partnerUploading ? 'Uploading...' : 'Upload Photo'}</span>
+                  <input type="file" accept="image/*" multiple disabled={partnerUploading} onChange={handlePartnerPhotoUpload} className="sr-only" />
+                </label>
+                <input
+                  type="text"
+                  value={partnerImageInput}
+                  onChange={(e) => setPartnerImageInput(e.target.value)}
+                  placeholder="Or paste https://... photo URL"
+                  className="flex-1 min-w-[180px] px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddPartnerImageUrl}
+                  className="px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Add URL
+                </button>
+              </div>
+              {partnerImages.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {partnerImages.map((img, i) => (
+                    <div key={`${img}_${i}`} className="relative w-20 h-16 rounded-lg overflow-hidden border border-slate-200">
+                      <img src={img} alt="" className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setPartnerImages((prev) => prev.filter((_, idx) => idx !== i))}
+                        className="absolute top-1 right-1 p-1 rounded-full bg-slate-900/80 text-white"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-5 pt-1 text-xs font-medium text-slate-700">
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={partnerNegotiable}
+                  onChange={(e) => setPartnerNegotiable(e.target.checked)}
+                  className="rounded border-slate-300 text-emerald-700"
+                />
+                <span>Price Negotiable</span>
+              </label>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={partnerFeatured}
+                  onChange={(e) => setPartnerFeatured(e.target.checked)}
+                  className="rounded border-slate-300 text-emerald-700"
+                />
+                <span>Publish as Featured Ad</span>
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setPartnerModalOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={partnerSubmitting || partnerUploading}
+                className="px-5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold disabled:opacity-60"
+              >
+                {partnerSubmitting ? 'Publishing...' : 'Publish Live Now'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

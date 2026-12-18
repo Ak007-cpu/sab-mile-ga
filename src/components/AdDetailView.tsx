@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
   Flag,
   Heart,
   MapPin,
@@ -355,6 +356,18 @@ export function AdDetailView() {
                   className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
                 >
                   <span>{t('whatsappSeller')}</span>
+                </a>
+              )}
+
+              {ad.externalUrl && /^https?:\/\//i.test(ad.externalUrl) && (
+                <a
+                  href={ad.externalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2.5 px-4 rounded-xl border border-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>Visit Partner Website</span>
                 </a>
               )}
 

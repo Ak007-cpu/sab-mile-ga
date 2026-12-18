@@ -67,6 +67,7 @@ function normalizeAd(raw: Partial<Advertisement>, fallbackId: string): Advertise
     contactPhone: raw.contactPhone || '',
     images: Array.isArray(raw.images) ? raw.images.filter((u): u is string => typeof u === 'string' && u.length > 0) : [],
     videoUrl: raw.videoUrl,
+    externalUrl: raw.externalUrl,
     status: raw.status === 'approved' || raw.status === 'rejected' || raw.status === 'sold' ? raw.status : 'pending',
     featured: Boolean(raw.featured),
     rejectionReason: raw.rejectionReason,
@@ -321,6 +322,8 @@ export async function createAdvertisement(
     contactPhone: string;
     images: string[];
     videoUrl?: string;
+    externalUrl?: string;
+    featured?: boolean;
   }
 ): Promise<Advertisement> {
   const adId = makeSafeId('ad');
@@ -354,6 +357,7 @@ export async function createAdvertisement(
   const safeArea = clampStr(input.area, FIELD_LIMITS.AREA_MAX);
   const safeOwnerName = clampStr(owner.displayName, FIELD_LIMITS.DISPLAY_NAME_MAX) || 'SAB MILE GA Member';
   const desiredStatus = owner.isAdmin ? 'approved' : 'pending';
+  const trimmedExtUrl = clampStr(input.externalUrl, FIELD_LIMITS.URL_MAX);
 
   const payload: Record<string, unknown> = {
     id: adId,
@@ -372,7 +376,7 @@ export async function createAdvertisement(
     contactPhone: clampStr(input.contactPhone, FIELD_LIMITS.PHONE_MAX),
     images: cleanImages,
     status: desiredStatus,
-    featured: false,
+    featured: Boolean(owner.isAdmin && input.featured),
     viewsCount: 0,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
@@ -380,6 +384,9 @@ export async function createAdvertisement(
 
   if (owner.photoURL?.trim()) payload.ownerPhoto = clampStr(owner.photoURL, FIELD_LIMITS.URL_MAX);
   if (input.videoUrl?.trim()) payload.videoUrl = clampStr(input.videoUrl, FIELD_LIMITS.URL_MAX);
+  if (owner.isAdmin && /^https?:\/\//i.test(trimmedExtUrl)) {
+    payload.externalUrl = trimmedExtUrl;
+  }
 
   try {
     await setDoc(doc(db, 'ads', adId), payload);
@@ -925,16 +932,38 @@ export function subscribeAllBannersAdmin(onData: (banners: Banner[]) => void): U
 
 export async function adminSaveBanner(banner: Omit<Banner, 'createdAt' | 'updatedAt'>, isNew: boolean): Promise<void> {
   const path = `banners/${banner.id}`;
+  const cleanBanner: Record<string, unknown> = {
+    id: banner.id,
+    title: clampStr(banner.title, 120),
+    titleUr: clampStr(banner.titleUr || banner.title, 140),
+    subtitle: clampStr(banner.subtitle, 240),
+    subtitleUr: clampStr(banner.subtitleUr || banner.subtitle, 260),
+    ctaText: clampStr(banner.ctaText || 'Browse Ads', 50),
+    ctaTextUr: clampStr(banner.ctaTextUr || 'اشتہارات دیکھیں', 60),
+    isActive: Boolean(banner.isActive),
+    order: Number(banner.order) || 1,
+  };
+  if (banner.targetCategory?.trim()) {
+    cleanBanner.targetCategory = clampStr(banner.targetCategory, 64);
+  }
+  if (banner.imageUrl?.trim()) {
+    cleanBanner.imageUrl = clampStr(banner.imageUrl, FIELD_LIMITS.URL_MAX);
+  }
+  const cleanExt = clampStr(banner.externalUrl, FIELD_LIMITS.URL_MAX);
+  if (/^https?:\/\//i.test(cleanExt)) {
+    cleanBanner.externalUrl = cleanExt;
+  }
+
   try {
     if (isNew) {
       await setDoc(doc(db, 'banners', banner.id), {
-        ...banner,
+        ...cleanBanner,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
       await updateDoc(doc(db, 'banners', banner.id), {
-        ...banner,
+        ...cleanBanner,
         updatedAt: serverTimestamp(),
       });
     }

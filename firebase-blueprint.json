@@ -227,6 +227,10 @@
           "type": "string",
           "maxLength": 600
         },
+        "externalUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
         "status": {
           "type": "string",
           "enum": ["pending", "approved", "rejected", "sold"]
@@ -504,6 +508,14 @@
           "type": "string",
           "maxLength": 64
         },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "externalUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
         "isActive": {
           "type": "boolean"
         },
@@ -647,6 +659,38 @@
         }
       },
       "required": ["id", "count", "updatedAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Compressed marketplace image stored persistently in Firestore for reliable delivery across deployments.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "contentType": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "dataBase64": {
+          "type": "string",
+          "maxLength": 650000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "contentType", "dataBase64", "createdAt"]
     }
   },
   "firestore": {
@@ -701,6 +745,10 @@
     "/site_stats/{statId}": {
       "schema": { "$ref": "#/entities/SiteStat" },
       "description": "Visitor traffic counters readable only by admins and incremented atomically by +1 per visit."
+    },
+    "/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Persistent compressed marketplace photos served by /api/media/{mediaId}."
     }
   }
 }

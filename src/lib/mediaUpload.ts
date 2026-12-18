@@ -1,17 +1,20 @@
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { auth, storage } from './firebase';
+import { auth, db, storage } from './firebase';
 
 const ALLOWED_IMAGE_TYPES = new Set([
   'image/jpeg',
   'image/jpg',
   'image/pjpeg',
   'image/png',
+  'image/x-png',
   'image/webp',
   'image/gif',
   'image/heic',
   'image/heif',
 ]);
 const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
+const PERSISTENT_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 function getFileExtension(name: string): string {
   return name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || '';
@@ -31,17 +34,24 @@ function isVideoFile(file: File): boolean {
   return ['mp4', 'webm', 'mov'].includes(ext);
 }
 
+function canvasToBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  return new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', quality));
+}
+
 async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; contentType: string; ext: string }> {
   const mime = (file.type || '').toLowerCase();
   const ext = getFileExtension(file.name) || 'jpg';
 
   // Keep small GIFs untouched to preserve animation
-  if (mime === 'image/gif' && file.size <= 5 * 1024 * 1024) {
+  if (mime === 'image/gif' && file.size <= 380 * 1024) {
     return { blob: file, contentType: 'image/gif', ext: 'gif' };
   }
 
-  // Try resizing/compressing images > 350 KB or normalizing mobile formats to crisp JPEG
-  if (typeof document !== 'undefined' && (file.size > 350 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(mime))) {
+  // Try resizing/compressing images so they are fast on mobile and fit persistent Firestore media storage (<= 420 KB)
+  if (
+    typeof document !== 'undefined' &&
+    (file.size > 260 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(mime))
+  ) {
     const objectUrl = URL.createObjectURL(file);
     try {
       const img = await withTimeout(
@@ -55,24 +65,31 @@ async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; contentT
         'Image decode'
       );
 
-      const maxDim = 1440;
-      let { width, height } = img;
-      if (width > maxDim || height > maxDim) {
-        const scale = Math.min(maxDim / width, maxDim / height);
-        width = Math.max(1, Math.round(width * scale));
-        height = Math.max(1, Math.round(height * scale));
-      }
+      const passConfigs = [
+        { maxDim: 1280, quality: 0.8 },
+        { maxDim: 960, quality: 0.68 },
+        { maxDim: 760, quality: 0.58 },
+      ];
 
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
+      for (const pass of passConfigs) {
+        let { width, height } = img;
+        if (width > pass.maxDim || height > pass.maxDim) {
+          const scale = Math.min(pass.maxDim / width, pass.maxDim / height);
+          width = Math.max(1, Math.round(width * scale));
+          height = Math.max(1, Math.round(height * scale));
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) break;
         ctx.drawImage(img, 0, 0, width, height);
-        const compressed = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82)
-        );
-        if (compressed && compressed.size > 0 && compressed.size <= 6 * 1024 * 1024) {
+        const compressed = await canvasToBlob(canvas, pass.quality);
+        if (compressed && compressed.size > 0 && compressed.size <= 420 * 1024) {
+          return { blob: compressed, contentType: 'image/jpeg', ext: 'jpg' };
+        }
+        if (compressed && pass === passConfigs[passConfigs.length - 1] && compressed.size <= 6 * 1024 * 1024) {
           return { blob: compressed, contentType: 'image/jpeg', ext: 'jpg' };
         }
       }
@@ -95,6 +112,19 @@ async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; contentT
       ? extMimeMap[ext] || 'image/jpeg'
       : mime;
   return { blob: file, contentType: normalizedType, ext };
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = result.indexOf(',');
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Could not read image data.'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -174,13 +204,33 @@ export async function uploadMarketplaceMedia(
     if (uploadBlob.size > 6 * 1024 * 1024) {
       throw new Error('Image size must be under 6 MB.');
     }
+
+    // Primary for images: store compressed photo persistently in Firestore /media/{mediaId}
+    if (PERSISTENT_IMAGE_MIMES.has(contentType) && uploadBlob.size <= 450 * 1024) {
+      try {
+        const dataBase64 = await blobToBase64(uploadBlob);
+        if (dataBase64.length >= 10 && dataBase64.length <= 650000) {
+          const mediaId = `med_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+          await setDoc(doc(db, 'media', mediaId), {
+            id: mediaId,
+            ownerId: user.uid,
+            contentType,
+            dataBase64,
+            createdAt: serverTimestamp(),
+          });
+          return `/api/media/${mediaId}`;
+        }
+      } catch {
+        // Fall through to server /api/upload if Firestore media save fails
+      }
+    }
   } else if (file.size > 15 * 1024 * 1024) {
     throw new Error('Video size must be under 15 MB.');
   }
 
   const fileName = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}.${safeExt}`;
 
-  // Primary: App server /api/upload (fast local/disk endpoint, retries once with refreshed token on 401)
+  // Secondary: App server /api/upload (videos or un-compressed fallback images)
   let serverFailReason = '';
   let shouldFallbackToStorage = false;
   try {

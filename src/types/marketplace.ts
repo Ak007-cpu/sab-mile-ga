@@ -116,6 +116,7 @@ export interface Advertisement {
   contactPhone: string;
   images: string[];
   videoUrl?: string;
+  externalUrl?: string;
   status: AdStatus;
   featured: boolean;
   rejectionReason?: string;
@@ -179,6 +180,8 @@ export interface Banner {
   ctaText: string;
   ctaTextUr: string;
   targetCategory?: string;
+  imageUrl?: string;
+  externalUrl?: string;
   isActive: boolean;
   order: number;
   createdAt?: unknown;

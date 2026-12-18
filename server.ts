@@ -327,6 +327,69 @@ app.get('/uploads/:filename', (req, res) => {
   res.sendFile(resolved);
 });
 
+const PERSISTENT_MEDIA_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const mediaMemoryCache = new Map<string, { contentType: string; buffer: Buffer }>();
+
+// Serve persistent Firestore-stored images (survives Render restarts/redeploys)
+app.get('/api/media/:mediaId', async (req, res) => {
+  const mediaId = req.params.mediaId || '';
+  if (!/^[a-zA-Z0-9_-]{2,128}$/.test(mediaId)) {
+    res.status(400).send('Invalid media ID');
+    return;
+  }
+
+  const cached = mediaMemoryCache.get(mediaId);
+  if (cached) {
+    res.setHeader('Content-Type', cached.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.send(cached.buffer);
+    return;
+  }
+
+  if (!firebaseProjectId || !firebaseDatabaseId) {
+    res.status(404).send('Media service unavailable');
+    return;
+  }
+
+  try {
+    const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      firebaseProjectId
+    )}/databases/${encodeURIComponent(firebaseDatabaseId)}/documents/media/${encodeURIComponent(mediaId)}`;
+    const resp = await fetch(docUrl);
+    if (!resp.ok) {
+      res.status(resp.status === 404 ? 404 : 502).send('Media not found');
+      return;
+    }
+    const data = (await resp.json()) as {
+      fields?: {
+        contentType?: { stringValue?: string };
+        dataBase64?: { stringValue?: string };
+      };
+    };
+    const contentType = data.fields?.contentType?.stringValue || 'image/jpeg';
+    const b64 = data.fields?.dataBase64?.stringValue || '';
+    if (!PERSISTENT_MEDIA_TYPES.has(contentType) || !b64) {
+      res.status(404).send('Invalid media record');
+      return;
+    }
+
+    const buffer = Buffer.from(b64, 'base64');
+    if (mediaMemoryCache.size > 120) {
+      const oldestKey = mediaMemoryCache.keys().next().value;
+      if (oldestKey) mediaMemoryCache.delete(oldestKey);
+    }
+    mediaMemoryCache.set(mediaId, { contentType, buffer });
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.send(buffer);
+  } catch {
+    res.status(502).send('Failed to load media');
+  }
+});
+
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const message = err instanceof Error ? err.message : 'Upload failed';
   res.status(400).json({ error: message });
