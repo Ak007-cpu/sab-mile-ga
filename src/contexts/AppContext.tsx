@@ -97,6 +97,7 @@ interface AppContextValue {
   setFilters: (updater: Partial<SearchFilters> | ((prev: SearchFilters) => SearchFilters)) => void;
   resetFilters: () => void;
   navigate: (nextView: PageView, opts?: { ad?: Advertisement; adId?: string; chatId?: string; categoryId?: string }) => void;
+  goBack: () => void;
   categories: Category[];
   banners: Banner[];
   siteSettings: WebsiteSettings;
@@ -118,6 +119,7 @@ interface AppContextValue {
 
 const DEFAULT_SITE_SETTINGS: WebsiteSettings = {
   siteName: 'SAB MILE GA',
+  customLogoUrl: '',
   announcementText: 'Post your classified advertisement for free across Pakistan — reviewed promptly by our moderation team.',
   announcementTextUr: 'پاکستان بھر میں اپنا مفت اشتہار پوسٹ کریں — تصدیق کے بعد فوراً شائع ہوگا۔',
   showAnnouncement: true,
@@ -135,12 +137,15 @@ const DEFAULT_SITE_SETTINGS: WebsiteSettings = {
   paymentInstructions:
     'Send your Paid Featured package amount to EasyPaisa or Bank Account below, then WhatsApp the payment screenshot with your ad details for immediate activation.',
   adsterraEnabled: true,
-  adsterraPopunderEnabled: true,
+  adsterraPopunderEnabled: false,
   adsterraPopunderUrl: 'https://abscloud.org/1/5eeac2774631944f269b5872d10bca9a',
   adsterraSocialBarEnabled: true,
   adsterraSocialBarUrl: 'https://bauval.org/14/ee4d2d7e334504e53d699387123c3f5a',
   adsterraSmartlinkEnabled: true,
   adsterraSmartlinkUrl: 'https://araplhn.org/4/135f8fd934759ed5657e3ed9c864c3d6',
+  infolinksEnabled: true,
+  infolinksPid: '3450798',
+  infolinksWsid: '0',
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -205,6 +210,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [postLoginView, setPostLoginView] = useState<PageView | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const autoSeedAttemptedRef = useRef(false);
+  const internalNavCountRef = useRef(0);
 
   const notify = useCallback((message: string, tone: 'success' | 'error' | 'info' = 'info') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -346,18 +352,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return unsubFav;
   }, [authReady, uid]);
 
-  // Browser back/forward navigation support
+  // Browser back/forward navigation support (clears stale detail state cleanly)
   useEffect(() => {
     const onPop = () => {
       const parsed = parseInitialRoute();
       setView(parsed.view);
       setSelectedAdId(parsed.adId);
+      if (parsed.view !== 'ad-detail') {
+        setSelectedAdObj(null);
+      }
       if (parsed.categoryId) {
-        setFiltersState((prev) => ({ ...prev, categoryId: parsed.categoryId }));
+        setFiltersState((prev) => ({ ...prev, categoryId: parsed.categoryId, subcategory: '', make: '' }));
+      } else if (parsed.view === 'home') {
+        setFiltersState((prev) => ({ ...prev, categoryId: '', subcategory: '', make: '' }));
       }
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // Global keyboard shortcut to open Admin cleanly without triggering page ad scripts: Alt+A or Ctrl+Alt+A
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.altKey || e.metaKey) return;
+      if (e.key.toLowerCase() !== 'a') return;
+      const target = e.target as HTMLElement | null;
+      if (target && target.isContentEditable) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!window.location.pathname.startsWith('/admin')) {
+        window.location.assign('/admin');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, []);
 
   const categories = useMemo(() => {
@@ -412,6 +440,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       nextView: PageView,
       opts?: { ad?: Advertisement; adId?: string; chatId?: string; categoryId?: string }
     ) => {
+      // Entering Admin from a page with loaded third-party ad scripts does a clean reload
+      // so Popunder/Infolinks listeners are completely purged from memory.
+      if (nextView === 'admin') {
+        const hasAdScripts =
+          typeof document !== 'undefined' &&
+          Boolean(document.querySelector('script[data-adsterra-slot], script[data-infolinks-script]'));
+        if (hasAdScripts) {
+          window.location.assign('/admin');
+          return;
+        }
+      }
+
       setView(nextView);
       if (opts?.ad) {
         setSelectedAdObj(opts.ad);
@@ -419,6 +459,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (nextView === 'edit-ad') setEditingAd(opts.ad);
       } else if (opts?.adId) {
         setSelectedAdId(opts.adId);
+        setSelectedAdObj(null);
+      } else if (nextView !== 'ad-detail') {
         setSelectedAdObj(null);
       }
       if (opts?.chatId !== undefined) {
@@ -443,7 +485,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       if (window.location.pathname !== targetUrl) {
         try {
-          window.history.pushState({}, '', targetUrl);
+          window.history.pushState({ view: nextView }, '', targetUrl);
+          internalNavCountRef.current += 1;
         } catch {
           // ignore history restriction
         }
@@ -452,6 +495,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     []
   );
+
+  const goBack = useCallback(() => {
+    if (internalNavCountRef.current > 0 && window.history.length > 1) {
+      internalNavCountRef.current = Math.max(0, internalNavCountRef.current - 1);
+      window.history.back();
+      return;
+    }
+    navigate('browse');
+  }, [navigate]);
 
   useEffect(() => {
     if (firebaseUser && postLoginView) {
@@ -507,6 +559,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setFilters,
     resetFilters,
     navigate,
+    goBack,
     categories,
     banners,
     siteSettings,

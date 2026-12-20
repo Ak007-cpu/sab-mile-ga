@@ -8,7 +8,22 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT) || 3000;
+const PUBLIC_DEFAULT_ORIGIN = 'https://sabmilega.live';
+
+function resolvePublicOrigin(req: express.Request): string {
+  const host = (req.get('host') || '').trim();
+  const envUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (/^https?:\/\//i.test(envUrl) && envUrl !== 'MY_APP_URL') {
+    return envUrl;
+  }
+  if (host) {
+    const isLocal = host.startsWith('localhost') || host.startsWith('127.0.0.1');
+    return `${isLocal ? req.protocol : 'https'}://${host}`;
+  }
+  return PUBLIC_DEFAULT_ORIGIN;
+}
 const rootDir = process.cwd();
 const uploadsDir = path.resolve(rootDir, 'uploads');
 const apkDir = path.resolve(uploadsDir, 'apk');
@@ -112,13 +127,16 @@ const apkUpload = multer({
   },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
+    const mime = (file.mimetype || '').toLowerCase();
     const allowedApkMimes = new Set([
+      '',
       'application/vnd.android.package-archive',
       'application/octet-stream',
       'application/zip',
       'application/x-zip-compressed',
+      'application/java-archive',
     ]);
-    if (ext === '.apk' && allowedApkMimes.has(file.mimetype)) {
+    if (ext === '.apk' && allowedApkMimes.has(mime)) {
       cb(null, true);
     } else {
       cb(new Error('Only valid Android .apk files are allowed.'));
@@ -307,26 +325,100 @@ app.delete('/api/admin/apk/:filename', async (req, res) => {
   res.json({ ok: true });
 });
 
-// Public APK download endpoint with proper Android MIME type and attachment header
+// Public APK existence check endpoint (helps Admin verify if file exists on server disk)
+app.get('/api/apk/exists/:filename', (req, res) => {
+  const rawName = req.params.filename || '';
+  if (!/^[a-zA-Z0-9_.-]+\.apk$/.test(rawName)) {
+    res.status(400).json({ exists: false, error: 'Invalid APK filename' });
+    return;
+  }
+  const resolved = path.resolve(apkDir, rawName);
+  if (!resolved.startsWith(apkDir + path.sep) || !fs.existsSync(resolved)) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ exists: false });
+    return;
+  }
+  try {
+    const stat = fs.statSync(resolved);
+    if (!stat.isFile() || stat.size <= 0) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ exists: false });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      exists: true,
+      sizeBytes: stat.size,
+      sizeLabel: `${(stat.size / (1024 * 1024)).toFixed(1)} MB`,
+    });
+  } catch {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ exists: false });
+  }
+});
+
+// Public APK download endpoint with proper Android MIME type, length, and attachment headers
+function resolveSafeApkFile(rawName: string): { resolved: string; size: number } | null {
+  if (!/^[a-zA-Z0-9_.-]+\.apk$/.test(rawName)) return null;
+  const resolved = path.resolve(apkDir, rawName);
+  if (!resolved.startsWith(apkDir + path.sep) || !fs.existsSync(resolved)) return null;
+  try {
+    const stat = fs.statSync(resolved);
+    if (!stat.isFile() || stat.size <= 0) return null;
+    return { resolved, size: stat.size };
+  } catch {
+    return null;
+  }
+}
+
+function resolveDownloadApkName(rawQuery: unknown): string {
+  const downloadNameRaw = typeof rawQuery === 'string' ? rawQuery : 'SAB-MILE-GA.apk';
+  const cleaned = downloadNameRaw
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .replace(/\.apk$/i, '')
+    .replace(/^\.+/, '');
+  return `${cleaned || 'SAB-MILE-GA'}.apk`;
+}
+
+app.head('/api/apk/download/:filename', (req, res) => {
+  const rawName = req.params.filename || '';
+  const fileInfo = resolveSafeApkFile(rawName);
+  if (!fileInfo) {
+    res.status(404).end();
+    return;
+  }
+  const safeDownloadName = resolveDownloadApkName(req.query.name);
+  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
+  res.setHeader('Content-Length', String(fileInfo.size));
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.status(200).end();
+});
+
 app.get('/api/apk/download/:filename', (req, res) => {
   const rawName = req.params.filename || '';
   if (!/^[a-zA-Z0-9_.-]+\.apk$/.test(rawName)) {
     res.status(400).send('Invalid APK filename');
     return;
   }
-  const resolved = path.resolve(apkDir, rawName);
-  if (!resolved.startsWith(apkDir + path.sep) || !fs.existsSync(resolved)) {
-    res.status(404).send('APK file not found');
+  const fileInfo = resolveSafeApkFile(rawName);
+  if (!fileInfo) {
+    res
+      .status(404)
+      .type('text/plain')
+      .send('APK file not found on this server. Please re-upload the APK or configure a permanent HTTPS download link in Admin -> Android APK.');
     return;
   }
 
-  const downloadNameRaw = typeof req.query.name === 'string' ? req.query.name : 'SAB-MILE-GA.apk';
-  const safeDownloadName = downloadNameRaw.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.apk$/i, '') + '.apk';
-
+  const safeDownloadName = resolveDownloadApkName(req.query.name);
   res.setHeader('Content-Type', 'application/vnd.android.package-archive');
   res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
+  res.setHeader('Content-Length', String(fileInfo.size));
+  res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.sendFile(resolved);
+  res.sendFile(fileInfo.resolved);
 });
 
 // Serve uploaded media safely with confinement check
@@ -530,6 +622,8 @@ function injectAdOpenGraphTags(html: string, origin: string, adId: string, meta:
 
   let next = html
     .replace(/<title>[^<]*<\/title>/i, `<title>${safeTitle}</title>`)
+    .replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i, `<link rel="canonical" href="${safeUrl}" />`)
+    .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:url" content="${safeUrl}" />`)
     .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`)
     .replace(
       /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
@@ -544,14 +638,19 @@ function injectAdOpenGraphTags(html: string, origin: string, adId: string, meta:
       `<meta name="twitter:description" content="${safeDesc}" />`
     );
 
-  const extraTags = [
-    `<meta property="og:url" content="${safeUrl}" />`,
-    ...(safeImg
-      ? [`<meta property="og:image" content="${safeImg}" />`, `<meta name="twitter:image" content="${safeImg}" />`]
-      : []),
-  ].join('\n    ');
+  if (!/property="og:url"/i.test(next)) {
+    next = next.replace('</head>', `    <meta property="og:url" content="${safeUrl}" />\n  </head>`);
+  }
 
-  return next.replace('</head>', `    ${extraTags}\n  </head>`);
+  if (safeImg) {
+    const imgTags = [
+      `<meta property="og:image" content="${safeImg}" />`,
+      `<meta name="twitter:image" content="${safeImg}" />`,
+    ].join('\n    ');
+    next = next.replace('</head>', `    ${imgTags}\n  </head>`);
+  }
+
+  return next;
 }
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
@@ -578,7 +677,7 @@ async function startServer() {
           return;
         }
         const rawHtml = fs.readFileSync(path.resolve(rootDir, 'index.html'), 'utf8');
-        const origin = `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+        const origin = resolvePublicOrigin(req);
         const withOg = injectAdOpenGraphTags(rawHtml, origin, adId, meta);
         const transformed = await vite.transformIndexHtml(req.originalUrl, withOg);
         res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
@@ -597,7 +696,7 @@ async function startServer() {
         const adId = req.params.adId || '';
         const meta = await fetchPublicAdShareMeta(adId);
         if (meta) {
-          const origin = `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+          const origin = resolvePublicOrigin(req);
           const withOg = injectAdOpenGraphTags(baseHtml, origin, adId, meta);
           res.status(200).set({ 'Content-Type': 'text/html' }).end(withOg);
           return;

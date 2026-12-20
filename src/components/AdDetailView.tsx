@@ -52,6 +52,7 @@ export function AdDetailView() {
     openAuthModal,
     setFilters,
     navigate,
+    goBack,
     notify,
     t,
   } = useApp();
@@ -207,7 +208,7 @@ export function AdDetailView() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
       <button
         type="button"
-        onClick={() => navigate('browse')}
+        onClick={goBack}
         className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
       >
         <ArrowLeft className="w-4 h-4" />

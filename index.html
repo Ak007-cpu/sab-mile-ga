@@ -8,19 +8,25 @@
       name="description"
       content="Buy and sell mobiles, cars, property, electronics, furniture, and services across Pakistan in PKR on SAB MILE GA. Post free ads with English and Urdu support."
     />
+    <link rel="canonical" href="https://sabmilega.live/" />
+    <link rel="icon" type="image/png" href="/assets/aistudio/SabMilega_Marketplace_Logo_a73bca0e.png" />
+    <link rel="apple-touch-icon" href="/assets/aistudio/SabMilega_Marketplace_Logo_a73bca0e.png" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="SAB MILE GA" />
+    <meta property="og:url" content="https://sabmilega.live/" />
     <meta property="og:title" content="SAB MILE GA — Pakistan's Trusted Classifieds Marketplace" />
     <meta
       property="og:description"
       content="Buy and sell mobiles, cars, property, electronics, furniture, and services across Pakistan in PKR on SAB MILE GA. Post free ads with English and Urdu support."
     />
+    <meta property="og:image" content="https://sabmilega.live/assets/aistudio/SabMilega_Marketplace_Logo_a73bca0e.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="SAB MILE GA — Pakistan's Trusted Classifieds Marketplace" />
     <meta
       name="twitter:description"
       content="Buy and sell mobiles, cars, property, electronics, furniture, and services across Pakistan in PKR on SAB MILE GA."
     />
+    <meta name="twitter:image" content="https://sabmilega.live/assets/aistudio/SabMilega_Marketplace_Logo_a73bca0e.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -33,6 +39,7 @@
         "@type": "WebSite",
         "name": "SAB MILE GA",
         "alternateName": "سب ملے گا",
+        "url": "https://sabmilega.live",
         "description": "Pakistan's online classified marketplace for mobiles, vehicles, real estate, electronics, furniture, jobs, and services in PKR.",
         "inLanguage": ["en", "ur"]
       }
@@ -41,6 +48,13 @@
   <body class="bg-slate-50 text-slate-900 antialiased selection:bg-emerald-100 selection:text-emerald-900">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script>(function(s){s.dataset.zone='12511100',s.src='https://n6wxm.com/vignette.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))</script>
+    <script>
+      if (!location.pathname.startsWith('/admin') && !location.search.includes('noads=1')) {
+        (function (s) {
+          s.dataset.zone = '12511100';
+          s.src = 'https://n6wxm.com/vignette.min.js';
+        })([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
+      }
+    </script>
   </body>
 </html>

@@ -70,7 +70,16 @@ export function Header() {
           <button type="button" onClick={() => handleNavClick('messages')} className={linkClass(view === 'messages')}>
             {t('navMessages')}
           </button>
-          <button type="button" onClick={() => handleNavClick('admin')} className={linkClass(view === 'admin')}>
+          <button
+            type="button"
+            data-no-ads="true"
+            title="Admin Portal (Keyboard Shortcut: Alt + A)"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleNavClick('admin');
+            }}
+            className={linkClass(view === 'admin')}
+          >
             {t('navAdmin')}
           </button>
         </nav>
@@ -143,7 +152,12 @@ export function Header() {
           </button>
           <button
             type="button"
-            onClick={() => handleNavClick('admin')}
+            data-no-ads="true"
+            title="Admin Portal (Keyboard Shortcut: Alt + A)"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleNavClick('admin');
+            }}
             className="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             {t('navAdmin')}

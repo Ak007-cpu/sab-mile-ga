@@ -546,6 +546,10 @@
           "type": "string",
           "maxLength": 80
         },
+        "customLogoUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
         "announcementText": {
           "type": "string",
           "maxLength": 240
@@ -653,6 +657,19 @@
         "adsterraSmartlinkUrl": {
           "type": "string",
           "maxLength": 600
+        },
+        "infolinksEnabled": {
+          "type": "boolean"
+        },
+        "infolinksPid": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9]{0,20}$"
+        },
+        "infolinksWsid": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{0,10}$"
         },
         "updatedAt": {
           "type": "string",

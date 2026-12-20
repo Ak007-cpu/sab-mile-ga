@@ -272,6 +272,7 @@ export interface Banner {
 
 export interface WebsiteSettings {
   siteName: string;
+  customLogoUrl?: string;
   announcementText?: string;
   announcementTextUr?: string;
   showAnnouncement: boolean;
@@ -301,6 +302,9 @@ export interface WebsiteSettings {
   adsterraSocialBarUrl?: string;
   adsterraSmartlinkEnabled?: boolean;
   adsterraSmartlinkUrl?: string;
+  infolinksEnabled?: boolean;
+  infolinksPid?: string;
+  infolinksWsid?: string;
   updatedAt?: unknown;
 }
 

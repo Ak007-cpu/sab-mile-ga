@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
   Bike,
   Briefcase,
@@ -16,20 +16,50 @@ import {
   Tv,
   Wrench,
 } from 'lucide-react';
+import { useApp } from '../contexts/AppContext';
+import { DEFAULT_BRAND_LOGO_URL, isSafeLogoUrl } from '../lib/apkUtils';
 
 interface BrandLogoProps {
   showUrdu?: boolean;
   size?: 'header' | 'footer';
+  overrideLogoUrl?: string | null;
 }
 
-export function BrandLogo({ showUrdu = false, size = 'header' }: BrandLogoProps) {
+export function BrandLogo({ showUrdu = false, size = 'header', overrideLogoUrl }: BrandLogoProps) {
+  const { siteSettings } = useApp();
   const uid = useId().replace(/:/g, '');
   const isFooter = size === 'footer';
   const iconSize = isFooter ? 54 : 44;
 
+  const rawOverride = overrideLogoUrl !== undefined ? overrideLogoUrl : siteSettings.customLogoUrl;
+  const trimmedOverride = typeof rawOverride === 'string' ? rawOverride.trim() : '';
+  const activeLogoUrl = isSafeLogoUrl(trimmedOverride) ? trimmedOverride : DEFAULT_BRAND_LOGO_URL;
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [activeLogoUrl]);
+
+  const showCustomImage = Boolean(activeLogoUrl) && !imgFailed;
+
   return (
-    <span className="inline-flex items-center gap-3 whitespace-nowrap shrink-0 select-none">
-      {/* Stylish Colorful HD Marketplace Emblem */}
+    <span className="inline-flex items-center gap-2.5 sm:gap-3 whitespace-nowrap shrink-0 select-none">
+      {/* Brand Logo Image (defaults to uploaded SabMilega logo, falls back to SVG on error) */}
+      {showCustomImage ? (
+        <span
+          className={`shrink-0 rounded-xl overflow-hidden bg-white border border-slate-200/90 shadow-sm flex items-center justify-center p-0.5 ${
+            isFooter ? 'w-16 h-16' : 'w-12 h-12 sm:w-[54px] sm:h-[54px]'
+          }`}
+        >
+          <img
+            src={activeLogoUrl}
+            alt="SAB MILE GA Logo"
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-contain rounded-lg"
+          />
+        </span>
+      ) : (
       <svg
         width={iconSize}
         height={iconSize}
@@ -93,6 +123,7 @@ export function BrandLogo({ showUrdu = false, size = 'header' }: BrandLogoProps)
         />
         <circle cx="21" cy="29" r="2.3" fill="#F43F5E" />
       </svg>
+      )}
 
       {/* Stylish Multi-Color Wordmark Always Displaying SAB MILE GA */}
       <span className="flex flex-col leading-none">

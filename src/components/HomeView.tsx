@@ -19,6 +19,7 @@ import {
 import { useApp } from '../contexts/AppContext';
 import { PAKISTAN_CITIES } from '../data/categoriesAndCities';
 import { formatPKR } from '../i18n/translations';
+import { getApkAnchorProps, isSafeApkUrl } from '../lib/apkUtils';
 import { copyTextToClipboard } from '../lib/shareUtils';
 import { PAID_FEATURED_PACKAGES } from '../types/marketplace';
 import { AdCard } from './AdCard';
@@ -610,57 +611,61 @@ export function HomeView() {
 
       {/* Android App APK Download Banner (Controlled by Admin) */}
       {siteSettings.apkEnabled &&
-        typeof siteSettings.apkUrl === 'string' &&
-        (siteSettings.apkUrl.startsWith('/api/apk/download/') || siteSettings.apkUrl.startsWith('https://')) && (
-          <section className="max-w-7xl mx-auto px-4 sm:px-6">
-            <div className="bg-gradient-to-r from-emerald-950 via-teal-900 to-emerald-900 text-white rounded-2xl p-6 sm:p-8 shadow-lg shadow-emerald-950/15 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-xl bg-white/15 ring-1 ring-white/20 flex items-center justify-center shrink-0">
-                  <Smartphone className="w-6 h-6 text-amber-300" />
-                </div>
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-emerald-300">
-                    <span>Android App (APK)</span>
-                    {siteSettings.apkVersion && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span>{siteSettings.apkVersion}</span>
-                      </>
-                    )}
-                    {siteSettings.apkFileSize && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">{siteSettings.apkFileSize}</span>
-                      </>
-                    )}
+        isSafeApkUrl(siteSettings.apkUrl) &&
+        (() => {
+          const anchorProps = getApkAnchorProps(siteSettings.apkUrl as string, siteSettings.apkFileName);
+          if (!anchorProps) return null;
+          return (
+            <section className="max-w-7xl mx-auto px-4 sm:px-6">
+              <div className="bg-gradient-to-r from-emerald-950 via-teal-900 to-emerald-900 text-white rounded-2xl p-6 sm:p-8 shadow-lg shadow-emerald-950/15 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                <div className="flex items-start gap-4">
+                  <div className="w-12 h-12 rounded-xl bg-white/15 ring-1 ring-white/20 flex items-center justify-center shrink-0">
+                    <Smartphone className="w-6 h-6 text-amber-300" />
                   </div>
-                  <h2 className={`text-xl font-bold text-white ${lang === 'ur' ? 'font-urdu' : ''}`}>
-                    {lang === 'ur'
-                      ? 'سب ملے گا اینڈرائیڈ ایپ ڈاؤن لوڈ کریں'
-                      : 'Download the SAB MILE GA Android App'}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-emerald-100/85 max-w-2xl">
-                    {siteSettings.apkReleaseNotes ||
-                      'Browse listings, upload photos from your phone, and chat with sellers across Pakistan.'}
-                  </p>
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-emerald-300">
+                      <span>Android App (APK)</span>
+                      {siteSettings.apkVersion && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{siteSettings.apkVersion}</span>
+                        </>
+                      )}
+                      {siteSettings.apkFileSize && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">{siteSettings.apkFileSize}</span>
+                        </>
+                      )}
+                    </div>
+                    <h2 className={`text-xl font-bold text-white ${lang === 'ur' ? 'font-urdu' : ''}`}>
+                      {lang === 'ur'
+                        ? 'سب ملے گا اینڈرائیڈ ایپ ڈاؤن لوڈ کریں'
+                        : 'Download the SAB MILE GA Android App'}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-emerald-100/85 max-w-2xl">
+                      {siteSettings.apkReleaseNotes ||
+                        'Browse listings, upload photos from your phone, and chat with sellers across Pakistan.'}
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <a
-                href={
-                  siteSettings.apkUrl.startsWith('/api/apk/download/')
-                    ? `${siteSettings.apkUrl}?name=${encodeURIComponent(siteSettings.apkFileName || 'SAB-MILE-GA.apk')}`
-                    : siteSettings.apkUrl
-                }
-                download={siteSettings.apkFileName || 'SAB-MILE-GA.apk'}
-                className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl bg-white text-emerald-950 hover:bg-emerald-50 text-sm font-bold transition-colors whitespace-nowrap shrink-0"
-              >
-                <Download className="w-4 h-4" />
-                <span>{lang === 'ur' ? 'APK ڈاؤن لوڈ کریں' : 'Download APK'}</span>
-              </a>
-            </div>
-          </section>
-        )}
+                <a
+                  href={anchorProps.href}
+                  download={anchorProps.download}
+                  target={anchorProps.target}
+                  rel={anchorProps.rel}
+                  data-no-ads="true"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl bg-white text-emerald-950 hover:bg-emerald-50 text-sm font-bold transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{lang === 'ur' ? 'APK ڈاؤن لوڈ کریں' : 'Download APK'}</span>
+                </a>
+              </div>
+            </section>
+          );
+        })()}
 
       {/* Modal: Paid Featured Slot Packages & Official Payment Accounts */}
       {paidBookingOpen && (

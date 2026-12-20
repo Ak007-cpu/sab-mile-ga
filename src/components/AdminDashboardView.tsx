@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   Ban,
   Check,
+  CheckCircle2,
+  Copy,
   Crown,
   Database,
   Download,
@@ -18,6 +20,7 @@ import {
   Loader2,
   Megaphone,
   Plus,
+  RotateCcw,
   Search,
   Share2,
   Shield,
@@ -34,9 +37,19 @@ import { useApp } from '../contexts/AppContext';
 import { DEFAULT_CATEGORIES, PAKISTAN_CITIES } from '../data/categoriesAndCities';
 import type { AdDetails } from '../data/categorySpecs';
 import { formatPKR, formatTimeAgo } from '../i18n/translations';
+import {
+  getApkAnchorProps,
+  getLocalApkFilename,
+  isLocalServerApkUrl,
+  isSafeApkUrl,
+  isSafeLogoUrl,
+  normalizeApkDownloadUrl,
+  sanitizeApkFileName,
+} from '../lib/apkUtils';
 import { auth } from '../lib/firebase';
 import { deleteAdminApkFile, uploadAdminApk, uploadMarketplaceMedia } from '../lib/mediaUpload';
 import { copyTextToClipboard, getAdShareUrl, getWhatsAppShareUrl } from '../lib/shareUtils';
+import { BrandLogo } from './BrandLogo';
 import { CategorySpecsFields, sanitizeAdDetails } from './CategorySpecsFields';
 import { AdminDemoTab } from './AdminDemoTab';
 import { AdminPaidFeaturedTab } from './AdminPaidFeaturedTab';
@@ -167,9 +180,9 @@ export function AdminDashboardView() {
   const [partnerUploading, setPartnerUploading] = useState(false);
   const [partnerSubmitting, setPartnerSubmitting] = useState(false);
 
-  // Adsterra Monetization Settings
+  // Adsterra & Infolinks Monetization Settings
   const [adsterraEnabled, setAdsterraEnabled] = useState(siteSettings.adsterraEnabled !== false);
-  const [adsterraPopunderEnabled, setAdsterraPopunderEnabled] = useState(siteSettings.adsterraPopunderEnabled !== false);
+  const [adsterraPopunderEnabled, setAdsterraPopunderEnabled] = useState(siteSettings.adsterraPopunderEnabled === true);
   const [adsterraPopunderUrl, setAdsterraPopunderUrl] = useState(
     siteSettings.adsterraPopunderUrl ?? 'https://abscloud.org/1/5eeac2774631944f269b5872d10bca9a'
   );
@@ -185,7 +198,15 @@ export function AdminDashboardView() {
   const [adsterraSmartlinkUrl, setAdsterraSmartlinkUrl] = useState(
     siteSettings.adsterraSmartlinkUrl ?? 'https://araplhn.org/4/135f8fd934759ed5657e3ed9c864c3d6'
   );
+  const [infolinksEnabled, setInfolinksEnabled] = useState(siteSettings.infolinksEnabled !== false);
+  const [infolinksPid, setInfolinksPid] = useState(siteSettings.infolinksPid ?? '3450798');
+  const [infolinksWsid, setInfolinksWsid] = useState(siteSettings.infolinksWsid ?? '0');
   const [savingAdsterra, setSavingAdsterra] = useState(false);
+
+  // Website Brand Logo Form
+  const [customLogoUrl, setCustomLogoUrl] = useState(siteSettings.customLogoUrl || '');
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [savingLogo, setSavingLogo] = useState(false);
 
   // Android APK Management Form
   const [apkEnabled, setApkEnabled] = useState(Boolean(siteSettings.apkEnabled));
@@ -196,6 +217,10 @@ export function AdminDashboardView() {
   const [apkReleaseNotes, setApkReleaseNotes] = useState(siteSettings.apkReleaseNotes || '');
   const [apkUploading, setApkUploading] = useState(false);
   const [apkProgress, setApkProgress] = useState(0);
+  const [apkServerStatus, setApkServerStatus] = useState<{
+    state: 'idle' | 'checking' | 'ok' | 'missing' | 'external';
+    sizeLabel?: string;
+  }>({ state: 'idle' });
 
   // Keep settings form synchronized when live Firestore settings load or update
   useEffect(() => {
@@ -204,8 +229,9 @@ export function AdminDashboardView() {
     setShowAnnouncement(Boolean(siteSettings.showAnnouncement));
     setSupportEmail(siteSettings.supportEmail || 'imran007khi@gmail.com');
     setSupportPhone(siteSettings.supportPhone || '03312268497');
+    setCustomLogoUrl(siteSettings.customLogoUrl || '');
     setAdsterraEnabled(siteSettings.adsterraEnabled !== false);
-    setAdsterraPopunderEnabled(siteSettings.adsterraPopunderEnabled !== false);
+    setAdsterraPopunderEnabled(siteSettings.adsterraPopunderEnabled === true);
     setAdsterraPopunderUrl(
       siteSettings.adsterraPopunderUrl ?? 'https://abscloud.org/1/5eeac2774631944f269b5872d10bca9a'
     );
@@ -217,6 +243,9 @@ export function AdminDashboardView() {
     setAdsterraSmartlinkUrl(
       siteSettings.adsterraSmartlinkUrl ?? 'https://araplhn.org/4/135f8fd934759ed5657e3ed9c864c3d6'
     );
+    setInfolinksEnabled(siteSettings.infolinksEnabled !== false);
+    setInfolinksPid(siteSettings.infolinksPid ?? '3450798');
+    setInfolinksWsid(siteSettings.infolinksWsid ?? '0');
     setApkEnabled(Boolean(siteSettings.apkEnabled));
     setApkUrl(siteSettings.apkUrl || '');
     setApkVersion(siteSettings.apkVersion || 'v1.0.0');
@@ -224,6 +253,42 @@ export function AdminDashboardView() {
     setApkFileSize(siteSettings.apkFileSize || '');
     setApkReleaseNotes(siteSettings.apkReleaseNotes || '');
   }, [siteSettings]);
+
+  // Verify whether a server-stored APK file actually exists on this server's disk
+  useEffect(() => {
+    const trimmed = apkUrl.trim();
+    if (!trimmed) {
+      setApkServerStatus({ state: 'idle' });
+      return;
+    }
+    if (!isLocalServerApkUrl(trimmed)) {
+      setApkServerStatus({ state: isSafeApkUrl(trimmed) ? 'external' : 'idle' });
+      return;
+    }
+    const storedFile = getLocalApkFilename(trimmed);
+    if (!storedFile) {
+      setApkServerStatus({ state: 'missing' });
+      return;
+    }
+    let cancelled = false;
+    setApkServerStatus({ state: 'checking' });
+    fetch(`/api/apk/exists/${encodeURIComponent(storedFile)}`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data: { exists?: boolean; sizeLabel?: string }) => {
+        if (cancelled) return;
+        if (data?.exists) {
+          setApkServerStatus({ state: 'ok', sizeLabel: data.sizeLabel });
+        } else {
+          setApkServerStatus({ state: 'missing' });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setApkServerStatus({ state: 'missing' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apkUrl, tab]);
 
   // Subscribe only when verified Admin
   useEffect(() => {
@@ -697,6 +762,8 @@ export function AdminDashboardView() {
     const popUrl = adsterraPopunderUrl.trim().slice(0, 600);
     const barUrl = adsterraSocialBarUrl.trim().slice(0, 600);
     const smartUrl = adsterraSmartlinkUrl.trim().slice(0, 600);
+    const cleanPid = infolinksPid.trim().slice(0, 20);
+    const cleanWsid = infolinksWsid.trim().slice(0, 10) || '0';
 
     for (const [label, val] of [
       ['Popunder URL', popUrl],
@@ -707,6 +774,15 @@ export function AdminDashboardView() {
         notify(`${label} must start with https://`, 'error');
         return;
       }
+    }
+
+    if (cleanPid && !/^[0-9]+$/.test(cleanPid)) {
+      notify('Infolinks Publisher ID must contain digits only.', 'error');
+      return;
+    }
+    if (cleanWsid && !/^[0-9]+$/.test(cleanWsid)) {
+      notify('Infolinks Website ID must contain digits only.', 'error');
+      return;
     }
 
     setSavingAdsterra(true);
@@ -721,27 +797,103 @@ export function AdminDashboardView() {
         adsterraSocialBarUrl: barUrl,
         adsterraSmartlinkEnabled,
         adsterraSmartlinkUrl: smartUrl,
+        infolinksEnabled,
+        infolinksPid: cleanPid,
+        infolinksWsid: cleanWsid,
       });
       await logActivity(
         firebaseUser.uid,
         adminName,
-        'adsterra_settings_updated',
+        'ad_networks_updated',
         'settings',
         'site',
-        `Updated Adsterra ads (${adsterraEnabled ? 'Enabled' : 'Disabled'}: SocialBar=${adsterraSocialBarEnabled}, Smartlink=${adsterraSmartlinkEnabled}, Popunder=${adsterraPopunderEnabled})`
+        `Updated ads (Adsterra=${adsterraEnabled}, Popunder=${adsterraPopunderEnabled}, SocialBar=${adsterraSocialBarEnabled}, Smartlink=${adsterraSmartlinkEnabled}, Infolinks=${infolinksEnabled})`
       );
-      notify('Adsterra monetization settings saved!', 'success');
+      notify('Adsterra & Infolinks settings saved!', 'success');
     } catch {
-      notify('Could not save Adsterra settings.', 'error');
+      notify('Could not save ad network settings.', 'error');
     } finally {
       setSavingAdsterra(false);
     }
   };
 
-  const isSafeApkLink = (url: string) => {
-    const trimmed = url.trim();
-    return trimmed.startsWith('/api/apk/download/') || trimmed.startsWith('https://');
+  const handleLogoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setLogoUploading(true);
+    try {
+      const url = await uploadMarketplaceMedia(file, 'ads');
+      setCustomLogoUrl(url);
+      await adminSaveWebsiteSettings({
+        siteName: 'SAB MILE GA',
+        showAnnouncement,
+        customLogoUrl: url,
+      });
+      await logActivity(
+        firebaseUser.uid,
+        adminName,
+        'brand_logo_updated',
+        'settings',
+        'site',
+        'Uploaded and published new website brand logo'
+      );
+      notify('Website logo uploaded and saved live!', 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Logo upload failed.', 'error');
+    } finally {
+      setLogoUploading(false);
+    }
   };
+
+  const handleSaveLogoUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = customLogoUrl.trim();
+    if (cleaned && !isSafeLogoUrl(cleaned)) {
+      notify('Logo URL must be an uploaded /api/media/... image or a valid https:// link.', 'error');
+      return;
+    }
+    setSavingLogo(true);
+    try {
+      await adminSaveWebsiteSettings({
+        siteName: 'SAB MILE GA',
+        showAnnouncement,
+        customLogoUrl: cleaned,
+      });
+      await logActivity(
+        firebaseUser.uid,
+        adminName,
+        'brand_logo_updated',
+        'settings',
+        'site',
+        cleaned ? 'Updated website brand logo URL' : 'Reset website brand logo to default'
+      );
+      notify(cleaned ? 'Website logo updated live!' : 'Default SAB MILE GA logo restored.', 'success');
+    } catch {
+      notify('Could not save website logo.', 'error');
+    } finally {
+      setSavingLogo(false);
+    }
+  };
+
+  const handleResetLogo = async () => {
+    setSavingLogo(true);
+    try {
+      setCustomLogoUrl('');
+      await adminSaveWebsiteSettings({
+        siteName: 'SAB MILE GA',
+        showAnnouncement,
+        customLogoUrl: '',
+      });
+      notify('Restored default SAB MILE GA logo.', 'info');
+    } catch {
+      notify('Could not reset logo.', 'error');
+    } finally {
+      setSavingLogo(false);
+    }
+  };
+
+  const isSafeApkLink = (url: string) => isSafeApkUrl(url);
 
   const handleApkFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -753,7 +905,7 @@ export function AdminDashboardView() {
     setApkProgress(0);
     try {
       const uploaded = await uploadAdminApk(file, setApkProgress);
-      const nextFileName = (uploaded.originalName || apkFileName || 'SAB-MILE-GA.apk').slice(0, 120);
+      const nextFileName = sanitizeApkFileName(uploaded.originalName || apkFileName || 'SAB-MILE-GA.apk').slice(0, 120);
       const nextVersion = apkVersion.trim().slice(0, 40) || 'v1.0.0';
       const nextNotes = apkReleaseNotes.trim().slice(0, 500);
       const nowIso = new Date().toISOString();
@@ -782,6 +934,7 @@ export function AdminDashboardView() {
       setApkFileName(nextFileName);
       setApkFileSize(uploaded.sizeLabel);
       setApkEnabled(true);
+      setApkServerStatus({ state: 'ok', sizeLabel: uploaded.sizeLabel });
 
       await logActivity(
         firebaseUser.uid,
@@ -801,12 +954,18 @@ export function AdminDashboardView() {
 
   const handleSaveApkSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanUrl = apkUrl.trim();
-    if (cleanUrl && !isSafeApkLink(cleanUrl)) {
-      notify('APK URL must be an uploaded /api/apk/download/... file or an https:// link.', 'error');
+    const rawUrl = apkUrl.trim();
+    const cleanFileName = sanitizeApkFileName(apkFileName || 'SAB-MILE-GA.apk').slice(0, 120);
+    // Keep local server URL without query string in Firestore; normalize Google Drive/Dropbox links
+    const normalizedUrl = isLocalServerApkUrl(rawUrl)
+      ? `/api/apk/download/${getLocalApkFilename(rawUrl) || ''}`
+      : normalizeApkDownloadUrl(rawUrl, cleanFileName);
+
+    if (rawUrl && !isSafeApkLink(normalizedUrl)) {
+      notify('APK URL must be an uploaded /api/apk/download/... file or a valid https:// link.', 'error');
       return;
     }
-    if (apkEnabled && !cleanUrl) {
+    if (apkEnabled && !normalizedUrl) {
       notify('Upload an .apk file or enter a valid https:// APK download link before enabling.', 'error');
       return;
     }
@@ -820,13 +979,15 @@ export function AdminDashboardView() {
         supportEmail: supportEmail.trim(),
         supportPhone: supportPhone.trim(),
         apkEnabled,
-        apkUrl: cleanUrl,
+        apkUrl: normalizedUrl,
         apkVersion: (apkVersion.trim() || 'v1.0.0').slice(0, 40),
-        apkFileName: (apkFileName.trim() || 'SAB-MILE-GA.apk').slice(0, 120),
+        apkFileName: cleanFileName,
         apkFileSize: apkFileSize.trim().slice(0, 40),
         apkReleaseNotes: apkReleaseNotes.trim().slice(0, 500),
         apkUpdatedAt: new Date().toISOString(),
       });
+      setApkUrl(normalizedUrl);
+      setApkFileName(cleanFileName);
       await logActivity(
         firebaseUser.uid,
         adminName,
@@ -835,7 +996,12 @@ export function AdminDashboardView() {
         'site',
         `Updated Android APK settings (${apkEnabled ? 'Enabled' : 'Disabled'})`
       );
-      notify('Android APK settings saved.', 'success');
+      notify(
+        rawUrl !== normalizedUrl && rawUrl.includes('drive.google.com')
+          ? 'Google Drive link converted to Direct Download & saved!'
+          : 'Android APK settings saved.',
+        'success'
+      );
     } catch {
       notify('Could not save APK settings.', 'error');
     }
@@ -903,7 +1069,7 @@ export function AdminDashboardView() {
             { key: 'users', label: `Users (${stats.totalUsers})`, icon: Users },
             { key: 'categories', label: 'Categories', icon: FolderKanban },
             { key: 'reports', label: `Reports (${stats.reportedAds})`, icon: AlertTriangle },
-            { key: 'banners', label: 'Banners & Site', icon: Megaphone },
+            { key: 'banners', label: 'Logo & Banners', icon: Megaphone },
             { key: 'apk', label: 'Android APK', icon: Smartphone },
           ] as const
         ).map((item) => {
@@ -1514,6 +1680,73 @@ export function AdminDashboardView() {
       {tab === 'banners' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-5 space-y-6">
+            {/* Website Brand Logo Editor */}
+            <form onSubmit={handleSaveLogoUrl} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">Website Brand Logo</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Change the header &amp; footer logo anytime — stored persistently in the database.
+                  </p>
+                </div>
+                {customLogoUrl && (
+                  <button
+                    type="button"
+                    disabled={savingLogo}
+                    onClick={handleResetLogo}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 shrink-0"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Default</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center">
+                <BrandLogo size="header" overrideLogoUrl={customLogoUrl} />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer">
+                  {logoUploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
+                  <span>{logoUploading ? 'Uploading Logo...' : 'Upload Logo Image'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    disabled={logoUploading}
+                    onChange={handleLogoFileUpload}
+                    className="sr-only"
+                  />
+                </label>
+                <span className="text-[11px] text-slate-500">Square PNG/WebP recommended</span>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-slate-700">Or paste Logo HTTPS URL</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={customLogoUrl}
+                    onChange={(e) => setCustomLogoUrl(e.target.value)}
+                    placeholder="https://... or /api/media/..."
+                    maxLength={600}
+                    className="flex-1 min-w-0 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingLogo || logoUploading}
+                    className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold whitespace-nowrap disabled:opacity-60"
+                  >
+                    {savingLogo ? 'Saving...' : 'Save Logo'}
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3 leading-relaxed">
+                <strong>Mobile App Icon Note:</strong> This changes the <strong>website logo</strong> instantly. The installed Android phone home-screen icon is packed inside the <span className="font-mono">.apk</span> file itself — to change that icon later, replace the app icon when rebuilding your <span className="font-mono">.apk</span>.
+              </p>
+            </form>
+
             <form onSubmit={handleSaveSettings} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
               <h2 className="text-sm font-bold text-slate-900">Site Announcement &amp; Support Settings</h2>
               <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
@@ -1570,9 +1803,9 @@ export function AdminDashboardView() {
 
             <form onSubmit={handleSaveAdsterraSettings} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">Adsterra Monetization (Pub ID 3601607)</h2>
+                <h2 className="text-sm font-bold text-slate-900">Adsterra &amp; Infolinks Monetization</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Control Popunder, SocialBar, and Smartlink placements. Scripts are skipped inside the Admin portal.
+                  Ads only load on public browse/home pages — never on <span className="font-mono">/admin</span>, post-ad, dashboard, or messages. Shortcut to open Admin anytime: <span className="font-semibold text-slate-800">Alt + A</span> (or open <span className="font-mono">/admin</span> directly).
                 </p>
               </div>
 
@@ -1583,7 +1816,7 @@ export function AdminDashboardView() {
                   onChange={(e) => setAdsterraEnabled(e.target.checked)}
                   className="rounded border-slate-300 text-emerald-700"
                 />
-                <span>Master Switch: Enable Adsterra Ads on Website</span>
+                <span>Master Switch: Enable Adsterra Ads (Pub ID 3601607)</span>
               </label>
 
               <div className="space-y-3 border-t border-slate-100 pt-3">
@@ -1627,15 +1860,15 @@ export function AdminDashboardView() {
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200 space-y-1.5">
+                  <label className="flex items-center gap-2 text-xs font-bold text-amber-950 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={adsterraPopunderEnabled}
                       onChange={(e) => setAdsterraPopunderEnabled(e.target.checked)}
-                      className="rounded border-slate-300 text-emerald-700"
+                      className="rounded border-slate-300 text-amber-700"
                     />
-                    <span>Popunder_1 (Placement 32917095)</span>
+                    <span>Popunder_1 (Placement 32917095) — Recommended OFF</span>
                   </label>
                   <input
                     type="url"
@@ -1643,11 +1876,54 @@ export function AdminDashboardView() {
                     onChange={(e) => setAdsterraPopunderUrl(e.target.value)}
                     placeholder="https://abscloud.org/..."
                     maxLength={600}
-                    className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-1.5 text-xs font-mono bg-white border border-amber-300 rounded-lg"
                   />
-                  <p className="text-[11px] text-slate-500">
-                    Tip: Uncheck Popunder_1 anytime if buyers find click-popups intrusive.
+                  <p className="text-[11px] text-amber-900 leading-relaxed">
+                    Warning: Popunder hijacks clicks (even Admin clicks) and on mobile/iframes can redirect the same tab so pressing Back does not return to SAB MILE GA. Keep unchecked for smooth buyer/admin navigation.
                   </p>
+                </div>
+              </div>
+
+              {/* Infolinks Controls */}
+              <div className="space-y-3 border-t border-slate-200 pt-4">
+                <label className="flex items-center gap-2.5 p-3 rounded-xl bg-sky-50/80 border border-sky-200 text-xs font-bold text-sky-950 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={infolinksEnabled}
+                    onChange={(e) => setInfolinksEnabled(e.target.checked)}
+                    className="rounded border-slate-300 text-sky-700"
+                  />
+                  <span>Enable Infolinks Ads (InText &amp; InFold)</span>
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Infolinks PID
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={infolinksPid}
+                      onChange={(e) => setInfolinksPid(e.target.value.replace(/[^0-9]/g, ''))}
+                      placeholder="3450798"
+                      maxLength={20}
+                      className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Infolinks WSID
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={infolinksWsid}
+                      onChange={(e) => setInfolinksWsid(e.target.value.replace(/[^0-9]/g, ''))}
+                      placeholder="0"
+                      maxLength={10}
+                      className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg tabular-nums"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1656,7 +1932,7 @@ export function AdminDashboardView() {
                 disabled={savingAdsterra}
                 className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-60"
               >
-                {savingAdsterra ? 'Saving...' : 'Save Adsterra Settings'}
+                {savingAdsterra ? 'Saving...' : 'Save Adsterra & Infolinks Settings'}
               </button>
             </form>
           </div>
@@ -1810,39 +2086,112 @@ export function AdminDashboardView() {
                 </div>
               )}
 
-              {apkUrl && isSafeApkLink(apkUrl) && (
-                <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-3">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-emerald-950 truncate">{apkFileName || 'SAB-MILE-GA.apk'}</span>
-                    <span className="font-semibold text-emerald-800 tabular-nums shrink-0">
-                      {apkVersion} {apkFileSize ? `· ${apkFileSize}` : ''}
-                    </span>
+              {apkUrl && isSafeApkLink(apkUrl) && (() => {
+                const anchorProps = getApkAnchorProps(apkUrl, apkFileName);
+                const fullShareLink = anchorProps?.href
+                  ? anchorProps.href.startsWith('http')
+                    ? anchorProps.href
+                    : `${window.location.origin}${anchorProps.href}`
+                  : '';
+                const isMissing = apkServerStatus.state === 'missing';
+                return (
+                  <div
+                    className={`p-4 rounded-xl border space-y-3 ${
+                      isMissing
+                        ? 'bg-rose-50 border-rose-300'
+                        : apkServerStatus.state === 'external'
+                        ? 'bg-sky-50/70 border-sky-200'
+                        : 'bg-emerald-50/70 border-emerald-200'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-slate-900 truncate">{apkFileName || 'SAB-MILE-GA.apk'}</span>
+                      <span className="font-semibold text-slate-700 tabular-nums shrink-0">
+                        {apkVersion} {apkServerStatus.sizeLabel || apkFileSize ? `· ${apkServerStatus.sizeLabel || apkFileSize}` : ''}
+                      </span>
+                    </div>
+
+                    {apkServerStatus.state === 'checking' && (
+                      <p className="text-[11px] font-semibold text-slate-600 flex items-center gap-1.5">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Checking if APK file exists on this server...</span>
+                      </p>
+                    )}
+
+                    {apkServerStatus.state === 'ok' && (
+                      <p className="text-[11px] font-bold text-emerald-800 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>File verified on server &amp; ready to download!</span>
+                      </p>
+                    )}
+
+                    {apkServerStatus.state === 'external' && (
+                      <p className="text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Using permanent external HTTPS link (recommended for Render).</span>
+                      </p>
+                    )}
+
+                    {isMissing && (
+                      <div className="text-[11px] text-rose-900 space-y-1 leading-relaxed">
+                        <p className="font-bold flex items-center gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          <span>APK file NOT found on this server disk!</span>
+                        </p>
+                        <p>
+                          Cloud hosts like Render erase uploaded local files whenever the server restarts or redeploys (or if it was uploaded on a different preview link). For permanent downloads that never break, upload your APK to <strong>Google Drive</strong> (Share: Anyone with link), <strong>GitHub Releases</strong>, or <strong>Firebase Storage</strong> and paste the HTTPS link on the right.
+                        </p>
+                      </div>
+                    )}
+
+                    <p className="text-[11px] text-slate-700 break-all font-mono">{anchorProps?.href || apkUrl}</p>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {anchorProps && !isMissing && (
+                        <a
+                          href={anchorProps.href}
+                          download={anchorProps.download}
+                          target={anchorProps.target}
+                          rel={anchorProps.rel}
+                          data-no-ads="true"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Test Download</span>
+                        </a>
+                      )}
+                      {fullShareLink && !isMissing && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const ok = await copyTextToClipboard(fullShareLink);
+                            notify(ok ? 'Download link copied!' : 'Could not copy link.', ok ? 'success' : 'error');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy Link</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleRemoveApk}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 text-xs font-semibold"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Remove APK</span>
+                      </button>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-emerald-900 break-all font-mono">{apkUrl}</p>
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <a
-                      href={
-                        apkUrl.startsWith('/api/apk/download/')
-                          ? `${apkUrl}?name=${encodeURIComponent(apkFileName || 'SAB-MILE-GA.apk')}`
-                          : apkUrl
-                      }
-                      download={apkFileName || 'SAB-MILE-GA.apk'}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Test Download</span>
-                    </a>
-                    <button
-                      type="button"
-                      onClick={handleRemoveApk}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 text-xs font-semibold"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Remove APK</span>
-                    </button>
-                  </div>
-                </div>
-              )}
+                );
+              })()}
+
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 space-y-1 leading-relaxed">
+                <p className="font-bold">Permanent Download Tip (Recommended for sabmilega.live)</p>
+                <p>
+                  Because Render&apos;s free server resets local disk files on every restart/redeploy, uploading an <span className="font-mono">.apk</span> directly here is temporary. Upload the APK to <strong>Google Drive</strong> (Share: &ldquo;Anyone with the link&rdquo;), <strong>GitHub Releases</strong>, or <strong>MediaFire</strong> and paste that <span className="font-mono">https://</span> link in the box on the right — Google Drive links auto-convert to direct download!
+                </p>
+              </div>
             </div>
           </div>
 
@@ -1886,13 +2235,13 @@ export function AdminDashboardView() {
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                APK Download URL (auto-filled after upload, or paste an https:// link)
+                APK Download URL (Google Drive share link, GitHub Release, or /api/apk/download/...)
               </label>
               <input
                 type="text"
                 value={apkUrl}
                 onChange={(e) => setApkUrl(e.target.value)}
-                placeholder="/api/apk/download/... or https://..."
+                placeholder="https://drive.google.com/file/d/... or https://github.com/.../SAB-MILE-GA.apk"
                 maxLength={1000}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono"
               />

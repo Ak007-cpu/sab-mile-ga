@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CheckCircle2, Download, ExternalLink, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { getApkAnchorProps, isSafeApkUrl } from '../lib/apkUtils';
 import { isValidAdsterraHttpsUrl } from './AdsterraManager';
 import { BrandLogo } from './BrandLogo';
 
@@ -62,7 +63,16 @@ export function Footer() {
                 </button>
               </li>
               <li>
-                <button type="button" onClick={() => navigate('admin')} className="hover:text-emerald-800 hover:underline">
+                <button
+                  type="button"
+                  data-no-ads="true"
+                  title="Admin Portal (Shortcut: Alt + A)"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate('admin');
+                  }}
+                  className="hover:text-emerald-800 hover:underline"
+                >
                   {t('adminPortal')}
                 </button>
               </li>
@@ -84,26 +94,30 @@ export function Footer() {
               <span>Karachi · Lahore · Islamabad</span>
             </p>
             {siteSettings.apkEnabled &&
-              siteSettings.apkUrl &&
-              (siteSettings.apkUrl.startsWith('/api/apk/download/') || siteSettings.apkUrl.startsWith('https://')) && (
-                <div className="pt-2">
-                  <a
-                    href={
-                      siteSettings.apkUrl.startsWith('/api/apk/download/')
-                        ? `${siteSettings.apkUrl}?name=${encodeURIComponent(siteSettings.apkFileName || 'SAB-MILE-GA.apk')}`
-                        : siteSettings.apkUrl
-                    }
-                    download={siteSettings.apkFileName || 'SAB-MILE-GA.apk'}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>
-                      {lang === 'ur' ? 'اینڈرائیڈ ایپ ڈاؤن لوڈ کریں' : 'Download Android App'}
-                      {siteSettings.apkVersion ? ` (${siteSettings.apkVersion})` : ''}
-                    </span>
-                  </a>
-                </div>
-              )}
+              isSafeApkUrl(siteSettings.apkUrl) &&
+              (() => {
+                const anchorProps = getApkAnchorProps(siteSettings.apkUrl as string, siteSettings.apkFileName);
+                if (!anchorProps) return null;
+                return (
+                  <div className="pt-2">
+                    <a
+                      href={anchorProps.href}
+                      download={anchorProps.download}
+                      target={anchorProps.target}
+                      rel={anchorProps.rel}
+                      data-no-ads="true"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>
+                        {lang === 'ur' ? 'اینڈرائیڈ ایپ ڈاؤن لوڈ کریں' : 'Download Android App'}
+                        {siteSettings.apkVersion ? ` (${siteSettings.apkVersion})` : ''}
+                      </span>
+                    </a>
+                  </div>
+                );
+              })()}
             {siteSettings.adsterraEnabled !== false &&
               siteSettings.adsterraSmartlinkEnabled !== false &&
               isValidAdsterraHttpsUrl(siteSettings.adsterraSmartlinkUrl) && (

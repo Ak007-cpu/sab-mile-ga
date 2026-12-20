@@ -17,21 +17,54 @@ export function isValidAdsterraHttpsUrl(raw?: string): string | null {
   }
 }
 
+export function isValidNumericId(raw?: string): string | null {
+  if (raw === undefined || raw === null) return null;
+  const trimmed = String(raw).trim();
+  if (!/^[0-9]+$/.test(trimmed)) return null;
+  return trimmed;
+}
+
+const AD_SAFE_PASSIVE_VIEWS = new Set(['home', 'browse', 'ad-detail']);
+const INFOLINKS_SCRIPT_URL = 'https://resources.infolinks.com/js/infolinks_main.js';
+
+function isAdBypassRoute(): boolean {
+  if (typeof window === 'undefined') return true;
+  if (window.location.pathname.startsWith('/admin')) return true;
+  const params = new URLSearchParams(window.location.search);
+  return params.get('noads') === '1';
+}
+
+export function hasLoadedThirdPartyAdScripts(): boolean {
+  if (typeof document === 'undefined') return false;
+  return Boolean(document.querySelector('script[data-adsterra-slot], script[data-infolinks-script]'));
+}
+
 export function AdsterraManager() {
   const { siteSettings, view } = useApp();
 
-  const masterEnabled = siteSettings.adsterraEnabled !== false && view !== 'admin';
+  const onBypassRoute = isAdBypassRoute();
+  const isPassivePublicView = AD_SAFE_PASSIVE_VIEWS.has(view);
+  const canLoadAnyAds = !onBypassRoute && view !== 'admin' && isPassivePublicView;
+
+  const adsterraMasterEnabled = canLoadAnyAds && siteSettings.adsterraEnabled !== false;
+  // Popunder is strictly opt-in (default OFF) because click-hijack popunders break Back navigation on mobile & iframes
   const popunderUrl =
-    masterEnabled && siteSettings.adsterraPopunderEnabled !== false
+    adsterraMasterEnabled && siteSettings.adsterraPopunderEnabled === true
       ? isValidAdsterraHttpsUrl(siteSettings.adsterraPopunderUrl)
       : null;
   const socialBarUrl =
-    masterEnabled && siteSettings.adsterraSocialBarEnabled !== false
+    adsterraMasterEnabled && siteSettings.adsterraSocialBarEnabled !== false
       ? isValidAdsterraHttpsUrl(siteSettings.adsterraSocialBarUrl)
       : null;
 
+  const infolinksPid =
+    canLoadAnyAds && siteSettings.infolinksEnabled !== false
+      ? isValidNumericId(siteSettings.infolinksPid || '3450798')
+      : null;
+  const infolinksWsid = isValidNumericId(siteSettings.infolinksWsid || '0') || '0';
+
   useEffect(() => {
-    const manageScript = (slot: 'popunder' | 'socialbar', url: string | null) => {
+    const manageAdsterraScript = (slot: 'popunder' | 'socialbar', url: string | null) => {
       const selector = `script[data-adsterra-slot="${slot}"]`;
       const existing = document.querySelector<HTMLScriptElement>(selector);
 
@@ -56,23 +89,46 @@ export function AdsterraManager() {
       document.body.appendChild(script);
     };
 
-    manageScript('popunder', popunderUrl);
-    manageScript('socialbar', socialBarUrl);
+    manageAdsterraScript('popunder', popunderUrl);
+    manageAdsterraScript('socialbar', socialBarUrl);
+
+    // Manage Infolinks script safely using numeric globals only
+    const existingInfolinks = document.querySelector<HTMLScriptElement>('script[data-infolinks-script="true"]');
+    if (!infolinksPid) {
+      if (existingInfolinks) existingInfolinks.remove();
+    } else if (!existingInfolinks) {
+      const win = window as unknown as Record<string, unknown>;
+      win.infolinks_pid = Number(infolinksPid);
+      win.infolinks_wsid = Number(infolinksWsid);
+      const script = document.createElement('script');
+      script.src = INFOLINKS_SCRIPT_URL;
+      script.async = true;
+      script.type = 'text/javascript';
+      script.setAttribute('data-infolinks-script', 'true');
+      document.body.appendChild(script);
+    }
 
     return () => {
-      if (!masterEnabled) {
-        document.querySelectorAll('script[data-adsterra-slot]').forEach((el) => el.remove());
+      if (!canLoadAnyAds) {
+        document
+          .querySelectorAll('script[data-adsterra-slot], script[data-infolinks-script]')
+          .forEach((el) => el.remove());
       }
     };
-  }, [masterEnabled, popunderUrl, socialBarUrl]);
+  }, [canLoadAnyAds, popunderUrl, socialBarUrl, infolinksPid, infolinksWsid]);
 
   return null;
 }
 
 export function AdsterraSmartlinkBanner() {
-  const { siteSettings, lang } = useApp();
+  const { siteSettings, lang, view } = useApp();
 
-  if (siteSettings.adsterraEnabled === false || siteSettings.adsterraSmartlinkEnabled === false) {
+  if (
+    view === 'admin' ||
+    isAdBypassRoute() ||
+    siteSettings.adsterraEnabled === false ||
+    siteSettings.adsterraSmartlinkEnabled === false
+  ) {
     return null;
   }
 
@@ -96,7 +152,7 @@ export function AdsterraSmartlinkBanner() {
                 : 'Explore Trending Partner Deals & Exclusive Offers'}
             </h3>
             <p className="text-xs text-slate-300 mt-0.5">
-              Sponsored external link — opens in a separate browser tab.
+              Sponsored external link — opens safely in a new tab so you stay on SAB MILE GA.
             </p>
           </div>
         </div>

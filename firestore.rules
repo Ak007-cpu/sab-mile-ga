@@ -237,7 +237,7 @@ service cloud.firestore {
     function isValidWebsiteSettings(data) {
       return data.keys().hasAll(['siteName', 'showAnnouncement', 'updatedAt']) &&
         data.keys().hasOnly([
-          'siteName', 'announcementText', 'announcementTextUr', 'showAnnouncement',
+          'siteName', 'customLogoUrl', 'announcementText', 'announcementTextUr', 'showAnnouncement',
           'supportEmail', 'supportPhone', 'apkEnabled', 'apkUrl', 'apkVersion',
           'apkFileName', 'apkFileSize', 'apkReleaseNotes', 'apkUpdatedAt',
           'demoListingsEnabled', 'demoSeeded',
@@ -246,9 +246,11 @@ service cloud.firestore {
           'adsterraEnabled', 'adsterraPopunderEnabled', 'adsterraPopunderUrl',
           'adsterraSocialBarEnabled', 'adsterraSocialBarUrl',
           'adsterraSmartlinkEnabled', 'adsterraSmartlinkUrl',
+          'infolinksEnabled', 'infolinksPid', 'infolinksWsid',
           'updatedAt'
         ]) &&
         data.siteName is string && data.siteName.size() >= 2 && data.siteName.size() <= 80 &&
+        (!('customLogoUrl' in data) || (data.customLogoUrl is string && data.customLogoUrl.size() <= 600 && (data.customLogoUrl == '' || data.customLogoUrl.matches('^(/api/media/|/uploads/|https://).*')))) &&
         (!('announcementText' in data) || (data.announcementText is string && data.announcementText.size() <= 240)) &&
         (!('announcementTextUr' in data) || (data.announcementTextUr is string && data.announcementTextUr.size() <= 260)) &&
         data.showAnnouncement is bool &&
@@ -278,6 +280,9 @@ service cloud.firestore {
         (!('adsterraSocialBarUrl' in data) || (data.adsterraSocialBarUrl is string && data.adsterraSocialBarUrl.size() <= 600 && (data.adsterraSocialBarUrl == '' || data.adsterraSocialBarUrl.matches('^https://.*')))) &&
         (!('adsterraSmartlinkEnabled' in data) || data.adsterraSmartlinkEnabled is bool) &&
         (!('adsterraSmartlinkUrl' in data) || (data.adsterraSmartlinkUrl is string && data.adsterraSmartlinkUrl.size() <= 600 && (data.adsterraSmartlinkUrl == '' || data.adsterraSmartlinkUrl.matches('^https://.*')))) &&
+        (!('infolinksEnabled' in data) || data.infolinksEnabled is bool) &&
+        (!('infolinksPid' in data) || (data.infolinksPid is string && data.infolinksPid.size() <= 20 && data.infolinksPid.matches('^[0-9]{0,20}$'))) &&
+        (!('infolinksWsid' in data) || (data.infolinksWsid is string && data.infolinksWsid.size() <= 10 && data.infolinksWsid.matches('^[0-9]{0,10}$'))) &&
         data.updatedAt is timestamp;
     }
 
