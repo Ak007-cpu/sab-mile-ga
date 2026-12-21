@@ -138,6 +138,8 @@ export function HomeView() {
     setFilters({
       keyword: heroKeyword,
       categoryId: heroCategory,
+      subcategory: '',
+      make: '',
       city: heroCity,
       area: '',
     });

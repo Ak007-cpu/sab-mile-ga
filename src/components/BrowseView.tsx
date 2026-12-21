@@ -16,6 +16,7 @@ import { CategoryHdLogo } from './BrandLogo';
 export function BrowseView() {
   const { lang, t, categories, siteSettings, liveAds, paidFeaturedAds, allVisibleAds, filters, setFilters, resetFilters } = useApp();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [areaSearch, setAreaSearch] = useState('');
   const demosGloballyEnabled = siteSettings.demoListingsEnabled !== false;
 
   const selectedCategoryObj = useMemo(
@@ -27,6 +28,17 @@ export function BrowseView() {
     () => PAKISTAN_CITIES.find((c) => c.name === filters.city),
     [filters.city]
   );
+
+  const filteredCityAreas = useMemo(() => {
+    const all = selectedCityObj?.areas || [];
+    const q = areaSearch.trim().toLowerCase();
+    if (!q) return all;
+    const matches = all.filter((a) => a.toLowerCase().includes(q));
+    if (filters.area && !matches.includes(filters.area) && all.includes(filters.area)) {
+      return [filters.area, ...matches];
+    }
+    return matches;
+  }, [selectedCityObj, areaSearch, filters.area]);
 
   const activeSpecProfile = useMemo(
     () => resolveSpecProfile(filters.categoryId, filters.subcategory),
@@ -154,7 +166,10 @@ export function BrowseView() {
               <h2 className="text-sm font-bold text-slate-900">{t('filters')}</h2>
               <button
                 type="button"
-                onClick={resetFilters}
+                onClick={() => {
+                  setAreaSearch('');
+                  resetFilters();
+                }}
                 className="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 hover:underline"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -237,7 +252,10 @@ export function BrowseView() {
               <label className="block text-xs font-medium text-slate-700 mb-1">{t('cityLabel')}</label>
               <select
                 value={filters.city}
-                onChange={(e) => setFilters({ city: e.target.value, area: '' })}
+                onChange={(e) => {
+                  setAreaSearch('');
+                  setFilters({ city: e.target.value, area: '' });
+                }}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
               >
                 <option value="">{t('allPakistan')}</option>
@@ -253,13 +271,22 @@ export function BrowseView() {
             {selectedCityObj && (
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">{t('areaLabel')}</label>
+                {selectedCityObj.areas.length > 20 && (
+                  <input
+                    type="text"
+                    value={areaSearch}
+                    onChange={(e) => setAreaSearch(e.target.value)}
+                    placeholder="Search area or Scheme 33..."
+                    className="w-full mb-2 px-2.5 py-1.5 text-xs border border-slate-200 bg-slate-50 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                )}
                 <select
                   value={filters.area}
                   onChange={(e) => setFilters({ area: e.target.value })}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
                 >
                   <option value="">{t('allAreas')}</option>
-                  {selectedCityObj.areas.map((area) => (
+                  {filteredCityAreas.map((area) => (
                     <option key={area} value={area}>
                       {area}
                     </option>
@@ -341,7 +368,40 @@ export function BrowseView() {
         </aside>
 
         {/* Results Grid */}
-        <div className="lg:col-span-9">
+        <div className="lg:col-span-9 space-y-5">
+          {selectedCategoryObj && Array.isArray(selectedCategoryObj.subcategories) && selectedCategoryObj.subcategories.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pb-1">
+              <button
+                type="button"
+                onClick={() => setFilters({ subcategory: '', make: '' })}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                  !filters.subcategory
+                    ? 'bg-emerald-700 border-emerald-700 text-white shadow-2xs'
+                    : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-400 hover:text-emerald-800'
+                }`}
+              >
+                All {lang === 'ur' ? selectedCategoryObj.nameUr : selectedCategoryObj.name}
+              </button>
+              {selectedCategoryObj.subcategories.map((sub) => {
+                const active = filters.subcategory === sub;
+                return (
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() => setFilters({ subcategory: active ? '' : sub, make: '' })}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                      active
+                        ? 'bg-emerald-700 border-emerald-700 text-white shadow-2xs'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-400 hover:text-emerald-800'
+                    }`}
+                  >
+                    {sub}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {filteredAds.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
               {filteredAds.map((ad) => (

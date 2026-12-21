@@ -32,6 +32,7 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
   const [condition, setCondition] = useState<'New' | 'Used'>('Used');
   const [city, setCity] = useState(PAKISTAN_CITIES[0]?.name || 'Karachi');
   const [area, setArea] = useState(PAKISTAN_CITIES[0]?.areas?.[0] || 'DHA Defence');
+  const [areaSearch, setAreaSearch] = useState('');
   const [contactPhone, setContactPhone] = useState(userPrivate?.phone || '+92');
   const [images, setImages] = useState<string[]>([]);
   const [videoUrl, setVideoUrl] = useState('');
@@ -91,6 +92,16 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
     const list = currentCity?.areas;
     return Array.isArray(list) && list.length > 0 ? list : ['Main City'];
   }, [currentCity]);
+
+  const filteredCityAreas = useMemo(() => {
+    const q = areaSearch.trim().toLowerCase();
+    if (!q) return currentCityAreas;
+    const matches = currentCityAreas.filter((a) => a.toLowerCase().includes(q));
+    if (area && !matches.includes(area) && currentCityAreas.includes(area)) {
+      return [area, ...matches];
+    }
+    return matches;
+  }, [currentCityAreas, areaSearch, area]);
 
   useEffect(() => {
     if (!currentCategorySubs.includes(subcategory)) {
@@ -490,6 +501,7 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
               onChange={(e) => {
                 const nextCity = e.target.value;
                 setCity(nextCity);
+                setAreaSearch('');
                 const found = PAKISTAN_CITIES.find((c) => c.name === nextCity);
                 setArea(found?.areas[0] || 'Main City');
               }}
@@ -505,16 +517,37 @@ export function PostAdView({ isEditing = false }: { isEditing?: boolean }) {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t('areaLabel')} *</label>
+            {currentCityAreas.length > 20 && (
+              <input
+                type="text"
+                value={areaSearch}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setAreaSearch(val);
+                  const q = val.trim().toLowerCase();
+                  if (q) {
+                    const firstMatch = currentCityAreas.find((a) => a.toLowerCase().includes(q));
+                    if (firstMatch) setArea(firstMatch);
+                  }
+                }}
+                placeholder="Search area or Scheme 33..."
+                className="w-full mb-2 px-3 py-1.5 text-xs border border-slate-200 bg-slate-50 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            )}
             <select
               value={area}
               onChange={(e) => setArea(e.target.value)}
               className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
             >
-              {currentCityAreas.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
+              {filteredCityAreas.length > 0 ? (
+                filteredCityAreas.map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))
+              ) : (
+                <option value={area}>No matching area found</option>
+              )}
             </select>
           </div>
         </div>
