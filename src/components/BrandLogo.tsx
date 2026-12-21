@@ -7,6 +7,7 @@ import {
   Dumbbell,
   Factory,
   Home,
+  Laptop,
   Package,
   PawPrint,
   Shirt,
@@ -167,6 +168,12 @@ const CATEGORY_THEMES: Record<string, CategoryTheme> = {
     shadow: 'shadow-blue-500/25',
     accentDot: '#38BDF8',
   },
+  Laptop: {
+    gradient: 'from-blue-600 via-indigo-600 to-violet-600',
+    ring: 'ring-indigo-500/20',
+    shadow: 'shadow-indigo-500/25',
+    accentDot: '#A5B4FC',
+  },
   Tv: {
     gradient: 'from-violet-600 via-purple-600 to-fuchsia-500',
     ring: 'ring-purple-500/20',
@@ -271,6 +278,24 @@ function renderHdCategorySvg(name: string, uid: string) {
           <circle cx="24" cy="39.8" r="1.5" fill="#0284C7" />
           <circle cx="29" cy="14" r="3" fill="#FDE047" />
           <path d="M18 30L23 23L27 27L30.5 22.5" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'Laptop':
+      return (
+        <svg viewBox="0 0 48 48" className="w-9 h-9 drop-shadow-sm" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id={`lap_${uid}`} x1="10" y1="12" x2="38" y2="30" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#93C5FD" />
+              <stop offset="50%" stopColor="#6366F1" />
+              <stop offset="100%" stopColor="#C084FC" />
+            </linearGradient>
+          </defs>
+          <rect x="8" y="10" width="32" height="22" rx="3.5" fill="#FFFFFF" />
+          <rect x="10.5" y="12.5" width="27" height="17" rx="1.8" fill={`url(#lap_${uid})`} />
+          <path d="M15 24L20 19L24 22.5L31 16" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="32.5" cy="24.5" r="2.2" fill="#FDE047" />
+          <path d="M4 33.5H44L41.5 38.5H6.5L4 33.5Z" fill="#E2E8F0" />
+          <rect x="19" y="34.7" width="10" height="1.6" rx="0.8" fill="#64748B" />
         </svg>
       );
     case 'Tv':
@@ -479,6 +504,8 @@ export function CategoryIcon({ name, className = 'w-5 h-5' }: { name: string; cl
   switch (name) {
     case 'Smartphone':
       return <Smartphone className={className} />;
+    case 'Laptop':
+      return <Laptop className={className} />;
     case 'Tv':
       return <Tv className={className} />;
     case 'Truck':

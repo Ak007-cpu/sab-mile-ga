@@ -525,7 +525,7 @@ export function AdminDashboardView() {
       for (const cat of DEFAULT_CATEGORIES) {
         await adminSaveCategory(cat, true);
       }
-      notify('All 15 default categories synced to Firestore.', 'success');
+      notify(`All ${DEFAULT_CATEGORIES.length} default categories synced to Firestore.`, 'success');
     } catch {
       notify('Failed to sync categories.', 'error');
     }
@@ -1539,7 +1539,7 @@ export function AdminDashboardView() {
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Icon</label>
                 <select value={catIcon} onChange={(e) => setCatIcon(e.target.value)} className="w-full px-2.5 py-2 text-sm border border-slate-300 rounded-lg">
-                  {['Smartphone', 'Tv', 'Car', 'Bike', 'Home', 'Sofa', 'Briefcase', 'Wrench', 'Package'].map((ic) => (
+                  {['Smartphone', 'Laptop', 'Tv', 'Car', 'Bike', 'Home', 'Building2', 'Sofa', 'Briefcase', 'Wrench', 'Package'].map((ic) => (
                     <option key={ic} value={ic}>
                       {ic}
                     </option>
@@ -1580,7 +1580,7 @@ export function AdminDashboardView() {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-700 text-emerald-800 text-xs font-semibold hover:bg-emerald-50"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Sync 15 Default Categories</span>
+                <span>Sync {DEFAULT_CATEGORIES.length} Default Categories</span>
               </button>
             </div>
 

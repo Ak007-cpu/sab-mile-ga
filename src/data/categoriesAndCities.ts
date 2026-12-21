@@ -20,12 +20,30 @@ export const DEFAULT_CATEGORIES: Category[] = [
     isActive: true,
   },
   {
+    id: 'laptops-computers',
+    name: 'Laptops & Computers',
+    nameUr: 'لیپ ٹاپ اور کمپیوٹرز',
+    iconName: 'Laptop',
+    subcategories: [
+      'Laptops',
+      'MacBooks & Ultrabooks',
+      'Gaming Laptops',
+      'Desktop PCs',
+      'Monitors & Displays',
+      'Printers & Scanners',
+      'Computer Accessories',
+      'RAM, SSD & Parts',
+    ],
+    order: 2,
+    isActive: true,
+  },
+  {
     id: 'electronics-appliances',
     name: 'Electronics & Home Appliances',
     nameUr: 'الیکٹرانکس اور گھریلو آلات',
     iconName: 'Tv',
-    subcategories: ['Laptops & Computers', 'TV & Audio', 'AC & Coolers', 'Refrigerators', 'Solar & UPS', 'Kitchen Appliances'],
-    order: 2,
+    subcategories: ['TV & Audio', 'AC & Coolers', 'Refrigerators', 'Solar & UPS', 'Kitchen Appliances', 'Washing Machines', 'Cameras & Accessories'],
+    order: 3,
     isActive: true,
   },
   {
@@ -34,7 +52,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     nameUr: 'گاڑیاں',
     iconName: 'Truck',
     subcategories: ['Cars', 'Motorcycles & Bikes', 'Buses & Vans', 'Rickshaws & Chingchi', 'Tractors & Trailers', 'Auto Parts', 'Spare Parts'],
-    order: 3,
+    order: 4,
     isActive: true,
   },
   {
@@ -43,7 +61,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     nameUr: 'کاریں',
     iconName: 'Car',
     subcategories: ['Sedan', 'Hatchback', 'SUV & Crossover', 'Hybrid Cars', 'Imported Cars', 'Commercial Cars'],
-    order: 4,
+    order: 5,
     isActive: true,
   },
   {
@@ -52,7 +70,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     nameUr: 'موٹر سائیکلیں',
     iconName: 'Bike',
     subcategories: ['70cc & 125cc Bikes', '150cc & Touring', 'Sports Bikes', 'Electric Bikes & Scooters', 'Helmets & Gear'],
-    order: 5,
+    order: 6,
     isActive: true,
   },
   {
@@ -73,7 +91,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
       'Agricultural Land',
       'Warehouses',
     ],
-    order: 6,
+    order: 7,
     isActive: true,
   },
   {
@@ -91,7 +109,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
       'Warehouses',
       'Plots / Open Land',
     ],
-    order: 7,
+    order: 8,
     isActive: true,
   },
   {
@@ -100,7 +118,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     nameUr: 'فرنیچر اور گھر کی سجاوٹ',
     iconName: 'Sofa',
     subcategories: ['Sofas & Chairs', 'Beds & Wardrobes', 'Dining Tables', 'Office Furniture', 'Carpets & Curtains'],
-    order: 8,
+    order: 9,
     isActive: true,
   },
   {
@@ -109,7 +127,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     nameUr: 'فیشن اور خوبصورتی',
     iconName: 'Shirt',
     subcategories: ['Men Clothing', 'Women Clothing', 'Watches & Jewellery', 'Footwear & Bags', 'Fragrances & Skincare'],
-    order: 9,
+    order: 10,
     isActive: true,
   },
   {
@@ -118,7 +136,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     nameUr: 'نوکریاں',
     iconName: 'Briefcase',
     subcategories: ['IT & Software', 'Sales & Marketing', 'Accounting & Finance', 'Customer Support', 'Drivers & Delivery', 'Teaching'],
-    order: 10,
+    order: 11,
     isActive: true,
   },
   {
@@ -127,7 +145,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     nameUr: 'خدمات',
     iconName: 'Wrench',
     subcategories: ['Home Maintenance & AC Repair', 'Web & Software', 'Movers & Packers', 'Catering & Events', 'Tuition & Courses'],
-    order: 11,
+    order: 12,
     isActive: true,
   },
   {
@@ -136,7 +154,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     nameUr: 'جانور اور پالتو جانور',
     iconName: 'PawPrint',
     subcategories: ['Cats & Kittens', 'Dogs', 'Birds & Parrots', 'Livestock & Goats', 'Pet Food & Accessories'],
-    order: 12,
+    order: 13,
     isActive: true,
   },
   {
@@ -145,7 +163,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     nameUr: 'کھیل اور مشاغل',
     iconName: 'Dumbbell',
     subcategories: ['Cricket & Football Gear', 'Gym & Fitness', 'Bicycles', 'Musical Instruments', 'Books & Collectibles'],
-    order: 13,
+    order: 14,
     isActive: true,
   },
   {
@@ -154,7 +172,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     nameUr: 'کاروبار اور صنعت',
     iconName: 'Factory',
     subcategories: ['Generators & Power', 'Shop & Restaurant Equipment', 'Medical Equipment', 'Agriculture Machinery', 'Wholesale Lots'],
-    order: 14,
+    order: 15,
     isActive: true,
   },
   {
@@ -163,7 +181,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
     nameUr: 'دیگر مصنوعات',
     iconName: 'Package',
     subcategories: ['Kids & Baby Gear', 'Travel Luggage', 'Art & Handicrafts', 'General Items'],
-    order: 15,
+    order: 16,
     isActive: true,
   },
 ];
