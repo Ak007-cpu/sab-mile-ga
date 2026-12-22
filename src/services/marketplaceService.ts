@@ -1027,6 +1027,33 @@ export async function adminSaveWebsiteSettings(settings: Omit<WebsiteSettings, '
   }
 }
 
+export async function incrementAdViewCount(ad: Advertisement): Promise<boolean> {
+  if (!ad?.id || ad.isDemo || ad.isSample) return false;
+  if (!ad.isPaidFeatured && ad.status !== 'approved') return false;
+  if (typeof window !== 'undefined') {
+    try {
+      const storageKey = 'smg_viewed_ads';
+      const raw = window.sessionStorage.getItem(storageKey);
+      const seen: string[] = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(seen) && seen.includes(ad.id)) return false;
+      const next = [...(Array.isArray(seen) ? seen : []), ad.id].slice(-200);
+      window.sessionStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      // ignore storage quota / privacy mode errors
+    }
+  }
+  const col = ad.isPaidFeatured ? 'paid_featured_ads' : 'ads';
+  try {
+    await updateDoc(doc(db, col, ad.id), {
+      viewsCount: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function subscribeActivityAdmin(onData: (logs: ActivityLog[]) => void): Unsubscribe {
   const q = query(collection(db, 'activity'), orderBy('createdAt', 'desc'), limit(60));
   return onSnapshot(q, (snap) => {

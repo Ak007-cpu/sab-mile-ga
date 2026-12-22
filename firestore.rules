@@ -539,37 +539,50 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (isAdmin() || (incoming().status == 'pending' && incoming().featured == false && incoming().viewsCount == 0 && !('externalUrl' in incoming())));
 
-      allow update: if isValidId(adId) &&
-        isSignedIn() &&
-        isValidAd(incoming()) &&
-        incoming().id == existing().id &&
-        incoming().ownerId == existing().ownerId &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          isAdmin() ||
-          (
-            existing().ownerId == request.auth.uid &&
-            isNotSuspended() &&
-            incoming().featured == existing().featured &&
-            existing().status != 'sold' && (
-              // Action: Owner edits ad details (resets status to pending for re-approval)
-              (
-                incoming().status == 'pending' &&
-                incoming().diff(existing()).affectedKeys().hasOnly([
-                  'title', 'description', 'categoryId', 'categoryName', 'subcategory',
-                  'price', 'negotiable', 'condition', 'city', 'area', 'contactPhone',
-                  'images', 'videoUrl', 'details', 'status', 'updatedAt'
-                ])
-              ) ||
-              // Action: Owner marks an approved ad as sold
-              (
-                existing().status == 'approved' &&
-                incoming().status == 'sold' &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+      allow update: if isValidId(adId) && (
+        (
+          existing().status == 'approved' &&
+          isValidAd(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().viewsCount == existing().viewsCount + 1 &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount', 'updatedAt'])
+        ) ||
+        (
+          isSignedIn() &&
+          isValidAd(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (
+              existing().ownerId == request.auth.uid &&
+              isNotSuspended() &&
+              incoming().featured == existing().featured &&
+              existing().status != 'sold' && (
+                // Action: Owner edits ad details (resets status to pending for re-approval)
+                (
+                  incoming().status == 'pending' &&
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'title', 'description', 'categoryId', 'categoryName', 'subcategory',
+                    'price', 'negotiable', 'condition', 'city', 'area', 'contactPhone',
+                    'images', 'videoUrl', 'details', 'status', 'updatedAt'
+                  ])
+                ) ||
+                // Action: Owner marks an approved ad as sold
+                (
+                  existing().status == 'approved' &&
+                  incoming().status == 'sold' &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                )
               )
             )
           )
-        );
+        )
+      );
 
       allow delete: if isValidId(adId) && (
         isAdmin() ||
@@ -810,13 +823,26 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
-      allow update: if isValidId(paidAdId) &&
-        isAdmin() &&
-        isValidPaidFeaturedAd(incoming()) &&
-        incoming().id == existing().id &&
-        incoming().isPaidFeatured == true &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time;
+      allow update: if isValidId(paidAdId) && (
+        (
+          existing().isActive == true &&
+          isValidPaidFeaturedAd(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().isPaidFeatured == true &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().viewsCount == existing().viewsCount + 1 &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount', 'updatedAt'])
+        ) ||
+        (
+          isAdmin() &&
+          isValidPaidFeaturedAd(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().isPaidFeatured == true &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time
+        )
+      );
 
       allow delete: if isValidId(paidAdId) && isAdmin();
     }

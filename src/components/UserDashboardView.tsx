@@ -4,6 +4,7 @@ import {
   Camera,
   CheckCircle2,
   Edit3,
+  Eye,
   Heart,
   KeyRound,
   LogOut,
@@ -430,6 +431,10 @@ export function UserDashboardView() {
                             </span>
                             <span className="text-xs text-slate-500">
                               {ad.categoryName} · {formatTimeAgo(ad.createdAt)}
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 tabular-nums">
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>{ad.viewsCount || 0} views</span>
                             </span>
                           </div>
                           <h3

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Crown, Heart, ImageOff, Share2, Video } from 'lucide-react';
+import { Crown, Eye, Heart, ImageOff, Share2, Video } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { formatDetailsSummary } from '../data/categorySpecs';
 import { formatPKR, formatTimeAgo } from '../i18n/translations';
@@ -146,8 +146,15 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
             </span>
             <span aria-hidden="true">·</span>
             <span className="shrink-0">{isDemoAd ? t('previewNotice') : formatTimeAgo(ad.createdAt, ad.sampleDateLabel)}</span>
-            <span aria-hidden="true">·</span>
-            <span className="shrink-0">{ad.condition}</span>
+            {!isDemoAd && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 shrink-0 font-semibold text-slate-600 tabular-nums" title="Live views">
+                  <Eye className="w-3.5 h-3.5 text-emerald-700" />
+                  {ad.viewsCount || 0}
+                </span>
+              </>
+            )}
           </div>
         </div>
       </div>

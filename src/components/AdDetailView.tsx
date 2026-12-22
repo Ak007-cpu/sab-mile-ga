@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Crown,
   ExternalLink,
+  Eye,
   Flag,
   Heart,
   Info,
@@ -24,6 +25,7 @@ import { getYouTubeEmbedUrl } from '../lib/videoUtils';
 import {
   demoAdToAdvertisement,
   getOrCreateChatThread,
+  incrementAdViewCount,
   paidAdToAdvertisement,
   submitAdReport,
 } from '../services/marketplaceService';
@@ -102,6 +104,28 @@ export function AdDetailView() {
       .catch(() => setAd(null))
       .finally(() => setLoading(false));
   }, [selectedAdId, selectedAdObj, allVisibleAds]);
+
+  useEffect(() => {
+    if (!ad?.id || ad.isDemo || ad.isSample) return;
+    if (!ad.isPaidFeatured && ad.status !== 'approved') return;
+    let active = true;
+    incrementAdViewCount(ad).then((counted) => {
+      if (active && counted) {
+        setAd((prev) => (prev && prev.id === ad.id ? { ...prev, viewsCount: (prev.viewsCount || 0) + 1 } : prev));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [ad?.id, ad?.isDemo, ad?.isSample, ad?.isPaidFeatured, ad?.status]);
+
+  useEffect(() => {
+    if (!ad?.id) return;
+    const live = allVisibleAds.find((item) => item.id === ad.id);
+    if (live && typeof live.viewsCount === 'number' && live.viewsCount > (ad.viewsCount || 0)) {
+      setAd((prev) => (prev && prev.id === live.id ? { ...prev, viewsCount: live.viewsCount } : prev));
+    }
+  }, [allVisibleAds, ad?.id, ad?.viewsCount]);
 
   const similarAds = useMemo(() => {
     if (!ad) return [];
@@ -365,6 +389,15 @@ export function AdDetailView() {
               <span>{ad.condition}</span>
               <span aria-hidden="true">·</span>
               <span>{isDemoAd ? t('previewNotice') : `Posted ${formatTimeAgo(ad.createdAt, ad.sampleDateLabel)}`}</span>
+              {!isDemoAd && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 tabular-nums">
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{ad.viewsCount || 0} views</span>
+                  </span>
+                </>
+              )}
               {isDemoAd && (
                 <>
                   <span aria-hidden="true">·</span>

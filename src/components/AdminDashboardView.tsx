@@ -1275,6 +1275,7 @@ export function AdminDashboardView() {
                   <th className="py-3 px-4 font-semibold">Advertisement</th>
                   <th className="py-3 px-4 font-semibold">Seller</th>
                   <th className="py-3 px-4 font-semibold">Price</th>
+                  <th className="py-3 px-4 font-semibold">Views</th>
                   <th className="py-3 px-4 font-semibold">Status</th>
                   <th className="py-3 px-4 font-semibold text-right">Moderation Actions</th>
                 </tr>
@@ -1282,7 +1283,7 @@ export function AdminDashboardView() {
               <tbody className="divide-y divide-slate-100">
                 {filteredAds.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-slate-500">
+                    <td colSpan={6} className="py-8 text-center text-slate-500">
                       No advertisements match your filter.
                     </td>
                   </tr>
@@ -1302,6 +1303,12 @@ export function AdminDashboardView() {
                       </td>
                       <td className="py-3 px-4 text-slate-700">{ad.ownerName}</td>
                       <td className="py-3 px-4 font-semibold tabular-nums text-slate-900">{formatPKR(ad.price)}</td>
+                      <td className="py-3 px-4">
+                        <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 tabular-nums">
+                          <Eye className="w-3.5 h-3.5" />
+                          {ad.viewsCount || 0}
+                        </span>
+                      </td>
                       <td className="py-3 px-4">
                         <span className="font-semibold uppercase">{ad.status}</span>
                         {ad.featured && <span className="ml-1.5 text-amber-700 font-semibold">· Featured</span>}
@@ -1712,7 +1719,7 @@ export function AdminDashboardView() {
       {/* TAB: BANNERS & SITE SETTINGS */}
       {tab === 'banners' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <div className="lg:col-span-5 space-y-6">
+          <div className="lg:col-span-5 order-2 lg:order-1 space-y-6">
             {/* Website Brand Logo Editor */}
             <form onSubmit={handleSaveLogoUrl} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
               <div className="flex items-start justify-between gap-3">
@@ -1970,7 +1977,7 @@ export function AdminDashboardView() {
             </form>
           </div>
 
-          <div className="lg:col-span-7 space-y-5">
+          <div className="lg:col-span-7 order-1 lg:order-2 space-y-5">
             <AdminSliderImagesCard
               title="Top Big Slider Images"
               description="Full-width slider at the very top of the homepage — upload or paste links for the images you want to run here."
