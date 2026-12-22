@@ -53,6 +53,7 @@ import { BrandLogo } from './BrandLogo';
 import { CategorySpecsFields, sanitizeAdDetails } from './CategorySpecsFields';
 import { AdminDemoTab } from './AdminDemoTab';
 import { AdminPaidFeaturedTab } from './AdminPaidFeaturedTab';
+import { AdminSliderImagesCard } from './AdminSliderImagesCard';
 import {
   adminDeleteBanner,
   adminDeleteCategory,
@@ -893,6 +894,38 @@ export function AdminDashboardView() {
     }
   };
 
+  const handleSaveTopSliderImages = async (nextImages: string[]) => {
+    await adminSaveWebsiteSettings({
+      siteName: 'SAB MILE GA',
+      showAnnouncement,
+      topSliderImages: nextImages.slice(0, 10),
+    });
+    await logActivity(
+      firebaseUser.uid,
+      adminName,
+      'top_slider_updated',
+      'settings',
+      'site',
+      `Updated top big slider (${nextImages.length} custom image(s))`
+    );
+  };
+
+  const handleSaveHeroSliderImages = async (nextImages: string[]) => {
+    await adminSaveWebsiteSettings({
+      siteName: 'SAB MILE GA',
+      showAnnouncement,
+      heroSliderImages: nextImages.slice(0, 10),
+    });
+    await logActivity(
+      firebaseUser.uid,
+      adminName,
+      'hero_slider_updated',
+      'settings',
+      'site',
+      `Updated small hero slider (${nextImages.length} custom image(s))`
+    );
+  };
+
   const isSafeApkLink = (url: string) => isSafeApkUrl(url);
 
   const handleApkFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1069,7 +1102,7 @@ export function AdminDashboardView() {
             { key: 'users', label: `Users (${stats.totalUsers})`, icon: Users },
             { key: 'categories', label: 'Categories', icon: FolderKanban },
             { key: 'reports', label: `Reports (${stats.reportedAds})`, icon: AlertTriangle },
-            { key: 'banners', label: 'Logo & Banners', icon: Megaphone },
+            { key: 'banners', label: 'Logo & Sliders', icon: Megaphone },
             { key: 'apk', label: 'Android APK', icon: Smartphone },
           ] as const
         ).map((item) => {
@@ -1938,6 +1971,28 @@ export function AdminDashboardView() {
           </div>
 
           <div className="lg:col-span-7 space-y-5">
+            <AdminSliderImagesCard
+              title="Top Big Slider Images"
+              description="Full-width slider at the very top of the homepage — upload or paste links for the images you want to run here."
+              recommendedSize="Wide banner recommended (1600×500px)"
+              aspectClass="aspect-[16/6]"
+              images={Array.isArray(siteSettings.topSliderImages) ? siteSettings.topSliderImages : []}
+              maxImages={10}
+              onSaveImages={handleSaveTopSliderImages}
+              notify={notify}
+            />
+
+            <AdminSliderImagesCard
+              title="Small Hero Screen Slider Images"
+              description="The smaller showcase screen card inside the hero section — exact same upload, URL, reorder & delete controls."
+              recommendedSize="Landscape/square recommended (1000×680px)"
+              aspectClass="aspect-[16/10]"
+              images={Array.isArray(siteSettings.heroSliderImages) ? siteSettings.heroSliderImages : []}
+              maxImages={10}
+              onSaveImages={handleSaveHeroSliderImages}
+              notify={notify}
+            />
+
             <form onSubmit={handleSaveBanner} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
               <h2 className="text-sm font-bold text-slate-900">Add Homepage Hero or External Partner Banner</h2>
               <p className="text-xs text-slate-500">

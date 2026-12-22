@@ -273,6 +273,8 @@ export interface Banner {
 export interface WebsiteSettings {
   siteName: string;
   customLogoUrl?: string;
+  topSliderImages?: string[];
+  heroSliderImages?: string[];
   announcementText?: string;
   announcementTextUr?: string;
   showAnnouncement: boolean;

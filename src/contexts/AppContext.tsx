@@ -120,6 +120,8 @@ interface AppContextValue {
 const DEFAULT_SITE_SETTINGS: WebsiteSettings = {
   siteName: 'SAB MILE GA',
   customLogoUrl: '',
+  topSliderImages: [],
+  heroSliderImages: [],
   announcementText: 'Post your classified advertisement for free across Pakistan — reviewed promptly by our moderation team.',
   announcementTextUr: 'پاکستان بھر میں اپنا مفت اشتہار پوسٹ کریں — تصدیق کے بعد فوراً شائع ہوگا۔',
   showAnnouncement: true,

@@ -237,7 +237,8 @@ service cloud.firestore {
     function isValidWebsiteSettings(data) {
       return data.keys().hasAll(['siteName', 'showAnnouncement', 'updatedAt']) &&
         data.keys().hasOnly([
-          'siteName', 'customLogoUrl', 'announcementText', 'announcementTextUr', 'showAnnouncement',
+          'siteName', 'customLogoUrl', 'topSliderImages', 'heroSliderImages',
+          'announcementText', 'announcementTextUr', 'showAnnouncement',
           'supportEmail', 'supportPhone', 'apkEnabled', 'apkUrl', 'apkVersion',
           'apkFileName', 'apkFileSize', 'apkReleaseNotes', 'apkUpdatedAt',
           'demoListingsEnabled', 'demoSeeded',
@@ -251,6 +252,8 @@ service cloud.firestore {
         ]) &&
         data.siteName is string && data.siteName.size() >= 2 && data.siteName.size() <= 80 &&
         (!('customLogoUrl' in data) || (data.customLogoUrl is string && data.customLogoUrl.size() <= 600 && (data.customLogoUrl == '' || data.customLogoUrl.matches('^(/api/media/|/uploads/|https://).*')))) &&
+        (!('topSliderImages' in data) || (data.topSliderImages is list && data.topSliderImages.size() <= 10 && (data.topSliderImages.size() == 0 || (data.topSliderImages[0] is string && data.topSliderImages[0].size() <= 600 && data.topSliderImages[0].matches('^(/api/media/|/uploads/|https://).*'))))) &&
+        (!('heroSliderImages' in data) || (data.heroSliderImages is list && data.heroSliderImages.size() <= 10 && (data.heroSliderImages.size() == 0 || (data.heroSliderImages[0] is string && data.heroSliderImages[0].size() <= 600 && data.heroSliderImages[0].matches('^(/api/media/|/uploads/|https://).*'))))) &&
         (!('announcementText' in data) || (data.announcementText is string && data.announcementText.size() <= 240)) &&
         (!('announcementTextUr' in data) || (data.announcementTextUr is string && data.announcementTextUr.size() <= 260)) &&
         data.showAnnouncement is bool &&

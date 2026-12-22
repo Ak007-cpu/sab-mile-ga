@@ -550,6 +550,14 @@
           "type": "string",
           "maxLength": 600
         },
+        "topSliderImages": {
+          "type": "array",
+          "description": "Custom admin-uploaded or HTTPS images (max 10) for the large top homepage slider."
+        },
+        "heroSliderImages": {
+          "type": "array",
+          "description": "Custom admin-uploaded or HTTPS images (max 10) for the smaller hero showcase slider."
+        },
         "announcementText": {
           "type": "string",
           "maxLength": 240
