@@ -12,6 +12,7 @@ const ALLOWED_IMAGE_TYPES = new Set([
   'image/gif',
   'image/heic',
   'image/heif',
+  'image/avif',
 ]);
 const ALLOWED_VIDEO_TYPES = new Set([
   'video/mp4',
@@ -38,7 +39,7 @@ function isImageFile(file: File): boolean {
   const mime = (file.type || '').toLowerCase();
   if (ALLOWED_IMAGE_TYPES.has(mime)) return true;
   const ext = getFileExtension(file.name);
-  return ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'].includes(ext);
+  return ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif', 'avif'].includes(ext);
 }
 
 function isVideoFile(file: File): boolean {
@@ -64,7 +65,7 @@ async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; contentT
   // Try resizing/compressing images so they are fast on mobile and fit persistent Firestore media storage (<= 420 KB)
   if (
     typeof document !== 'undefined' &&
-    (file.size > 260 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(mime))
+    (file.size > 200 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(mime))
   ) {
     const objectUrl = URL.createObjectURL(file);
     try {
@@ -75,14 +76,15 @@ async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; contentT
           el.onerror = () => reject(new Error('Image decode failed'));
           el.src = objectUrl;
         }),
-        5000,
+        7000,
         'Image decode'
       );
 
       const passConfigs = [
         { maxDim: 1280, quality: 0.8 },
         { maxDim: 960, quality: 0.68 },
-        { maxDim: 760, quality: 0.58 },
+        { maxDim: 760, quality: 0.56 },
+        { maxDim: 640, quality: 0.48 },
       ];
 
       for (const pass of passConfigs) {
@@ -253,6 +255,7 @@ export async function uploadMarketplaceMedia(
   }
 
   // Primary for compressed images & very short MP4/WebM clips (<= 450 KB): store persistently in Firestore /media/{mediaId}
+  let firestoreMediaErr = '';
   if (PERSISTENT_MEDIA_MIMES.has(contentType) && uploadBlob.size <= 450 * 1024) {
     try {
       const dataBase64 = await blobToBase64(uploadBlob);
@@ -268,7 +271,8 @@ export async function uploadMarketplaceMedia(
         onProgress?.(100);
         return `/api/media/${mediaId}`;
       }
-    } catch {
+    } catch (fsErr) {
+      firestoreMediaErr = fsErr instanceof Error ? fsErr.message : String(fsErr);
       // Fall through to server /api/upload
     }
   }
@@ -304,7 +308,7 @@ export async function uploadMarketplaceMedia(
   }
 
   if (!shouldFallbackToStorage) {
-    throw new Error(serverFailReason);
+    throw new Error(firestoreMediaErr ? `${serverFailReason} (${firestoreMediaErr})` : serverFailReason);
   }
 
   // Fallback: Firebase Cloud Storage (only when /api/upload is unreachable)
@@ -314,7 +318,11 @@ export async function uploadMarketplaceMedia(
     onProgress?.(100);
     return await withTimeout(getDownloadURL(storageRef), 3000, 'Storage URL');
   } catch {
-    throw new Error(serverFailReason || 'Media upload failed. Please try again.');
+    throw new Error(
+      firestoreMediaErr
+        ? `${serverFailReason} · DB: ${firestoreMediaErr}`
+        : serverFailReason || 'Media upload failed. Please try again.'
+    );
   }
 }
 

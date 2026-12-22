@@ -28,19 +28,24 @@ export function AdminSliderImagesCard({
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [progressText, setProgressText] = useState('');
+  const [uploadError, setUploadError] = useState('');
 
   const handleUploadFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files;
-    e.target.value = '';
-    if (!fileList || fileList.length === 0) return;
+    const inputEl = e.target;
+    const rawFiles = Array.from(inputEl.files || []);
+    if (rawFiles.length === 0) return;
 
+    setUploadError('');
     const remaining = maxImages - images.length;
     if (remaining <= 0) {
-      notify(`Maximum ${maxImages} images allowed in this slider.`, 'info');
+      const msg = `Maximum ${maxImages} images allowed in this slider.`;
+      setUploadError(msg);
+      notify(msg, 'info');
+      inputEl.value = '';
       return;
     }
 
-    const files = Array.from(fileList).slice(0, remaining);
+    const files = rawFiles.slice(0, remaining);
     setUploading(true);
     try {
       const uploaded: string[] = [];
@@ -55,10 +60,13 @@ export function AdminSliderImagesCard({
         notify(`${uploaded.length} slider image(s) added and saved live!`, 'success');
       }
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Image upload failed.', 'error');
+      const msg = err instanceof Error ? err.message : 'Image upload failed.';
+      setUploadError(msg);
+      notify(msg, 'error');
     } finally {
       setProgressText('');
       setUploading(false);
+      inputEl.value = '';
     }
   };
 
@@ -74,13 +82,16 @@ export function AdminSliderImagesCard({
       notify('Image URL must be an uploaded /api/media/... image or a valid https:// link.', 'error');
       return;
     }
+    setUploadError('');
     setSaving(true);
     try {
       await onSaveImages([...images, clean].slice(0, maxImages));
       setUrlInput('');
       notify('Slider image link added and saved live!', 'success');
-    } catch {
-      notify('Could not save slider image.', 'error');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not save slider image.';
+      setUploadError(msg);
+      notify(msg, 'error');
     } finally {
       setSaving(false);
     }
@@ -161,7 +172,7 @@ export function AdminSliderImagesCard({
           <span>{uploading ? (progressText || 'Uploading...') : 'Upload Slide Image(s)'}</span>
           <input
             type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
+            accept="image/*"
             multiple
             disabled={uploading || images.length >= maxImages}
             onChange={handleUploadFiles}
@@ -170,6 +181,12 @@ export function AdminSliderImagesCard({
         </label>
         <span className="text-[11px] text-slate-500">{recommendedSize}</span>
       </div>
+
+      {uploadError && (
+        <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
+          Upload error: {uploadError}
+        </div>
+      )}
 
       <form onSubmit={handleAddUrl} className="flex items-center gap-2">
         <input

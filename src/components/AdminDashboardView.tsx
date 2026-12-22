@@ -568,8 +568,8 @@ export function AdminDashboardView() {
   };
 
   const handleBannerImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+    const inputEl = e.target;
+    const file = inputEl.files?.[0];
     if (!file) return;
     setBannerImgUploading(true);
     try {
@@ -580,6 +580,7 @@ export function AdminDashboardView() {
       notify(err instanceof Error ? err.message : 'Banner image upload failed.', 'error');
     } finally {
       setBannerImgUploading(false);
+      inputEl.value = '';
     }
   };
 
@@ -819,8 +820,8 @@ export function AdminDashboardView() {
   };
 
   const handleLogoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+    const inputEl = e.target;
+    const file = inputEl.files?.[0];
     if (!file) return;
     setLogoUploading(true);
     try {
@@ -844,6 +845,7 @@ export function AdminDashboardView() {
       notify(err instanceof Error ? err.message : 'Logo upload failed.', 'error');
     } finally {
       setLogoUploading(false);
+      inputEl.value = '';
     }
   };
 
@@ -1752,7 +1754,7 @@ export function AdminDashboardView() {
                   <span>{logoUploading ? 'Uploading Logo...' : 'Upload Logo Image'}</span>
                   <input
                     type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    accept="image/*"
                     disabled={logoUploading}
                     onChange={handleLogoFileUpload}
                     className="sr-only"
