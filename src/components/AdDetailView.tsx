@@ -31,6 +31,7 @@ import {
 } from '../services/marketplaceService';
 import type { Advertisement, DemoAdvertisement, PaidFeaturedAd, ReportReason } from '../types/marketplace';
 import { AdCard } from './AdCard';
+import { AdOneTimeSponsorPopup } from './AdsterraManager';
 import { ShareAdBar } from './ShareAdBar';
 
 const REPORT_REASONS: ReportReason[] = [
@@ -663,6 +664,7 @@ export function AdDetailView() {
           </div>
         </div>
       )}
+      <AdOneTimeSponsorPopup adId={ad.id} />
     </div>
   );
 }

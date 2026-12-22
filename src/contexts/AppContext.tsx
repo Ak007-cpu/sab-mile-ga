@@ -312,6 +312,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Keep browser tab icon & mobile home-screen icon synced with Admin custom logo
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const rawLogo = (siteSettings.customLogoUrl || '').trim();
+    const activeIcon =
+      rawLogo && (rawLogo.startsWith('/assets/') || rawLogo.startsWith('/api/media/') || rawLogo.startsWith('/uploads/') || rawLogo.startsWith('https://'))
+        ? rawLogo
+        : '/assets/aistudio/SabMilega_Marketplace_Logo_a73bca0e.png';
+    const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (iconLink && iconLink.getAttribute('href') !== activeIcon) {
+      iconLink.setAttribute('href', activeIcon);
+    }
+    const appleLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+    if (appleLink && appleLink.getAttribute('href') !== activeIcon) {
+      appleLink.setAttribute('href', activeIcon);
+    }
+  }, [siteSettings.customLogoUrl]);
+
   // Database-backed Demo Listings listener gated by global setting
   const demosEnabled = siteSettings.demoListingsEnabled !== false;
   useEffect(() => {

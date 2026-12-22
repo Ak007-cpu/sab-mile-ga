@@ -443,6 +443,7 @@ const PERSISTENT_MEDIA_TYPES = new Set([
   'image/png',
   'image/webp',
   'image/gif',
+  'image/avif',
   'video/mp4',
   'video/webm',
 ]);
@@ -653,6 +654,115 @@ function injectAdOpenGraphTags(html: string, origin: string, adId: string, meta:
   return next;
 }
 
+const DEFAULT_LOGO_PATH = '/assets/aistudio/SabMilega_Marketplace_Logo_a73bca0e.png';
+let cachedSiteLogo: { url: string; fetchedAt: number } | null = null;
+
+function isSafeServerLogoUrl(raw?: string | null): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 600) return false;
+  if (trimmed.startsWith('/assets/')) {
+    return !trimmed.includes('..') && /^\/assets\/[a-zA-Z0-9_./-]+\.(png|jpe?g|webp|gif|svg)$/i.test(trimmed);
+  }
+  if (trimmed.startsWith('/api/media/') || trimmed.startsWith('/uploads/')) {
+    return /^\/(api\/media|uploads)\/[a-zA-Z0-9_.-]+$/.test(trimmed);
+  }
+  if (!trimmed.startsWith('https://')) return false;
+  try {
+    return new URL(trimmed).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+async function fetchActiveSiteLogoUrl(): Promise<string> {
+  if (cachedSiteLogo && Date.now() - cachedSiteLogo.fetchedAt < 30_000) {
+    return cachedSiteLogo.url;
+  }
+  if (!firebaseProjectId || !firebaseDatabaseId) {
+    return DEFAULT_LOGO_PATH;
+  }
+  try {
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      firebaseProjectId
+    )}/databases/${encodeURIComponent(firebaseDatabaseId)}/documents/settings/site`;
+    const resp = await fetch(url, { signal: AbortSignal.timeout(1500) });
+    if (!resp.ok) {
+      return DEFAULT_LOGO_PATH;
+    }
+    const doc = (await resp.json()) as {
+      fields?: { customLogoUrl?: { stringValue?: string } };
+    };
+    const rawLogo = doc.fields?.customLogoUrl?.stringValue?.trim() || '';
+    const resolved = isSafeServerLogoUrl(rawLogo) ? rawLogo : DEFAULT_LOGO_PATH;
+    cachedSiteLogo = { url: resolved, fetchedAt: Date.now() };
+    return resolved;
+  } catch {
+    return cachedSiteLogo?.url || DEFAULT_LOGO_PATH;
+  }
+}
+
+function guessIconMimeType(iconUrl: string): string {
+  const lower = iconUrl.toLowerCase().split('?')[0];
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.avif')) return 'image/avif';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  return 'image/png';
+}
+
+function injectSiteLogoTags(html: string, origin: string, logoPathOrUrl: string): string {
+  const absIcon = /^https?:\/\//i.test(logoPathOrUrl)
+    ? logoPathOrUrl
+    : `${origin}${logoPathOrUrl.startsWith('/') ? '' : '/'}${logoPathOrUrl}`;
+  const safeIcon = escapeHtml(absIcon);
+  const mime = guessIconMimeType(logoPathOrUrl);
+  return html
+    .replace(
+      /<link\s+rel="icon"[^>]*\/?>/i,
+      `<link rel="icon" type="${mime}" href="${safeIcon}" />`
+    )
+    .replace(
+      /<link\s+rel="apple-touch-icon"[^>]*\/?>/i,
+      `<link rel="apple-touch-icon" href="${safeIcon}" />`
+    )
+    .replace(
+      /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:image" content="${safeIcon}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:image" content="${safeIcon}" />`
+    );
+}
+
+app.get('/manifest.webmanifest', async (req, res) => {
+  const origin = resolvePublicOrigin(req);
+  const activeLogo = await fetchActiveSiteLogoUrl();
+  const absIcon = /^https?:\/\//i.test(activeLogo)
+    ? activeLogo
+    : `${origin}${activeLogo.startsWith('/') ? '' : '/'}${activeLogo}`;
+  const mime = guessIconMimeType(activeLogo);
+
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    name: 'SAB MILE GA',
+    short_name: 'SAB MILE GA',
+    description: "Pakistan's trusted classifieds marketplace for mobiles, cars, property, laptops, and services in PKR.",
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+    orientation: 'portrait',
+    background_color: '#ffffff',
+    theme_color: '#065f46',
+    icons: [
+      { src: absIcon, sizes: '192x192', type: mime, purpose: 'any' },
+      { src: absIcon, sizes: '512x512', type: mime, purpose: 'any maskable' },
+    ],
+  });
+});
+
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const message = err instanceof Error ? err.message : 'Upload failed';
   res.status(400).json({ error: message });
@@ -668,6 +778,19 @@ async function startServer() {
       appType: 'spa',
     });
 
+    app.get('/', async (req, res, next) => {
+      try {
+        const rawHtml = fs.readFileSync(path.resolve(rootDir, 'index.html'), 'utf8');
+        const origin = resolvePublicOrigin(req);
+        const activeLogo = await fetchActiveSiteLogoUrl();
+        const withIcon = injectSiteLogoTags(rawHtml, origin, activeLogo);
+        const transformed = await vite.transformIndexHtml(req.originalUrl, withIcon);
+        res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(transformed);
+      } catch {
+        next();
+      }
+    });
+
     app.get('/ad/:adId', async (req, res, next) => {
       try {
         const adId = req.params.adId || '';
@@ -678,7 +801,9 @@ async function startServer() {
         }
         const rawHtml = fs.readFileSync(path.resolve(rootDir, 'index.html'), 'utf8');
         const origin = resolvePublicOrigin(req);
-        const withOg = injectAdOpenGraphTags(rawHtml, origin, adId, meta);
+        const activeLogo = await fetchActiveSiteLogoUrl();
+        const withIcon = injectSiteLogoTags(rawHtml, origin, activeLogo);
+        const withOg = injectAdOpenGraphTags(withIcon, origin, adId, meta);
         const transformed = await vite.transformIndexHtml(req.originalUrl, withOg);
         res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
       } catch {
@@ -689,25 +814,31 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(rootDir, 'dist');
-    app.use(express.static(distDir));
+    app.use(express.static(distDir, { index: false }));
     app.get('/ad/:adId', async (req, res) => {
       const baseHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+      const origin = resolvePublicOrigin(req);
+      const activeLogo = await fetchActiveSiteLogoUrl();
+      const withIcon = injectSiteLogoTags(baseHtml, origin, activeLogo);
       try {
         const adId = req.params.adId || '';
         const meta = await fetchPublicAdShareMeta(adId);
         if (meta) {
-          const origin = resolvePublicOrigin(req);
-          const withOg = injectAdOpenGraphTags(baseHtml, origin, adId, meta);
-          res.status(200).set({ 'Content-Type': 'text/html' }).end(withOg);
+          const withOg = injectAdOpenGraphTags(withIcon, origin, adId, meta);
+          res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(withOg);
           return;
         }
       } catch {
         // fall through to static html
       }
-      res.status(200).set({ 'Content-Type': 'text/html' }).end(baseHtml);
+      res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(withIcon);
     });
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    app.get('*', async (req, res) => {
+      const baseHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+      const origin = resolvePublicOrigin(req);
+      const activeLogo = await fetchActiveSiteLogoUrl();
+      const withIcon = injectSiteLogoTags(baseHtml, origin, activeLogo);
+      res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(withIcon);
     });
   }
 
