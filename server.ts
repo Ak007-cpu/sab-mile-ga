@@ -12,15 +12,28 @@ app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DEFAULT_ORIGIN = 'https://sabmilega.live';
 
+function isPrivateOrLocalOrigin(rawUrl: string): boolean {
+  const lower = rawUrl.toLowerCase();
+  return (
+    lower.includes('localhost') ||
+    lower.includes('127.0.0.1') ||
+    lower.includes('0.0.0.0') ||
+    lower.includes('ais-dev-') ||
+    lower.includes('ais-pre-')
+  );
+}
+
 function resolvePublicOrigin(req: express.Request): string {
-  const host = (req.get('host') || '').trim();
-  const envUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
-  if (/^https?:\/\//i.test(envUrl) && envUrl !== 'MY_APP_URL') {
-    return envUrl;
+  const forwardedHost = (req.get('x-forwarded-host') || '').split(',')[0].trim();
+  const host = forwardedHost || (req.get('host') || '').trim();
+  if (host && !isPrivateOrLocalOrigin(host)) {
+    const protoHeader = (req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
+    const proto = protoHeader === 'http' || protoHeader === 'https' ? protoHeader : 'https';
+    return `${proto}://${host}`;
   }
-  if (host) {
-    const isLocal = host.startsWith('localhost') || host.startsWith('127.0.0.1');
-    return `${isLocal ? req.protocol : 'https'}://${host}`;
+  const envUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (/^https?:\/\//i.test(envUrl) && envUrl !== 'MY_APP_URL' && !isPrivateOrLocalOrigin(envUrl)) {
+    return envUrl;
   }
   return PUBLIC_DEFAULT_ORIGIN;
 }
@@ -555,6 +568,7 @@ interface AdShareMeta {
   city: string;
   area: string;
   image?: string;
+  imageType?: string;
 }
 
 async function fetchPublicAdShareMeta(adId: string): Promise<AdShareMeta | null> {
@@ -606,7 +620,35 @@ async function fetchPublicAdShareMeta(adId: string): Promise<AdShareMeta | null>
   };
 
   const results = await Promise.all(cols.map(fetchFromCol));
-  return results.find((item): item is AdShareMeta => item !== null) || null;
+  const found = results.find((item): item is AdShareMeta => item !== null) || null;
+  if (!found || !found.image) return found;
+
+  // Detect accurate image MIME type so WhatsApp/Facebook always render the product photo
+  const mediaMatch = found.image.match(/^\/api\/media\/([a-zA-Z0-9_-]{2,128})$/);
+  if (mediaMatch) {
+    try {
+      const mUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        firebaseProjectId
+      )}/databases/${encodeURIComponent(firebaseDatabaseId)}/documents/media/${encodeURIComponent(
+        mediaMatch[1]
+      )}?mask.fieldPaths=contentType`;
+      const mResp = await fetch(mUrl, { signal: AbortSignal.timeout(2000) });
+      if (mResp.ok) {
+        const mDoc = (await mResp.json()) as {
+          fields?: { contentType?: { stringValue?: string } };
+        };
+        const cType = mDoc.fields?.contentType?.stringValue;
+        if (cType && PERSISTENT_MEDIA_TYPES.has(cType)) {
+          found.imageType = cType;
+        }
+      }
+    } catch {
+      // fall back to extension guess
+    }
+  } else {
+    found.imageType = guessIconMimeType(found.image);
+  }
+  return found;
 }
 
 function injectAdOpenGraphTags(html: string, origin: string, adId: string, meta: AdShareMeta): string {
@@ -627,45 +669,41 @@ function injectAdOpenGraphTags(html: string, origin: string, adId: string, meta:
   const safeUrl = escapeHtml(pageUrl);
   const safeImg = absImage ? escapeHtml(absImage) : '';
   const safeAlt = escapeHtml(meta.title);
+  const safeType = escapeHtml(meta.imageType || guessIconMimeType(absImage));
 
   let next = html
-    .replace(/<title>[^<]*<\/title>/i, `<title>${safeTitle}</title>`)
-    .replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i, `<link rel="canonical" href="${safeUrl}" />`)
-    .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:url" content="${safeUrl}" />`)
-    .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`)
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+    .replace(/<link\b[^>]*\brel\s*=\s*["']canonical["'][^>]*>/gi, `<link rel="canonical" href="${safeUrl}" />`)
     .replace(
-      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:description" content="${safeDesc}" />`
-    )
-    .replace(
-      /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
-      `<meta name="twitter:title" content="${safeTitle}" />`
-    )
-    .replace(
-      /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
-      `<meta name="twitter:description" content="${safeDesc}" />`
+      /<meta\b[^>]*\b(?:property|name)\s*=\s*["'](?:og:url|og:title|og:description|twitter:title|twitter:description)["'][^>]*>/gi,
+      ''
     );
 
-  if (!/property="og:url"/i.test(next)) {
-    next = next.replace('</head>', `    <meta property="og:url" content="${safeUrl}" />\n  </head>`);
-  }
+  const metaTags = [
+    `<meta property="og:url" content="${safeUrl}" />`,
+    `<meta property="og:title" content="${safeTitle}" />`,
+    `<meta property="og:description" content="${safeDesc}" />`,
+    `<meta name="twitter:title" content="${safeTitle}" />`,
+    `<meta name="twitter:description" content="${safeDesc}" />`,
+  ];
 
   if (safeImg) {
-    // Replace existing logo og:image / twitter:image tags so social crawlers always pick the product photo first
-    next = next
-      .replace(/<meta\s+property="og:image(:secure_url|:alt)?"\s+content="[^"]*"\s*\/?>/gi, '')
-      .replace(/<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/gi, '');
-
-    const imgTags = [
+    // Strip ALL existing og:image / twitter:image tags regardless of attribute order or line breaks
+    next = next.replace(
+      /<meta\b[^>]*\b(?:property|name)\s*=\s*["'](?:og:image(?::secure_url|:alt|:type|:width|:height)?|twitter:image(?::alt)?)["'][^>]*>/gi,
+      ''
+    );
+    metaTags.push(
       `<meta property="og:image" content="${safeImg}" />`,
       `<meta property="og:image:secure_url" content="${safeImg}" />`,
+      `<meta property="og:image:type" content="${safeType}" />`,
       `<meta property="og:image:alt" content="${safeAlt}" />`,
       `<meta name="twitter:image" content="${safeImg}" />`,
-    ].join('\n    ');
-    next = next.replace('</head>', `    ${imgTags}\n  </head>`);
+      `<meta name="twitter:image:alt" content="${safeAlt}" />`
+    );
   }
 
-  return next;
+  return next.replace('</head>', `    ${metaTags.join('\n    ')}\n  </head>`);
 }
 
 const DEFAULT_LOGO_PATH = '/assets/aistudio/SabMilega_Marketplace_Logo_a73bca0e.png';
@@ -828,6 +866,10 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(rootDir, 'dist');
+    const srcAssetsImagesDir = path.resolve(rootDir, 'src', 'assets', 'images');
+    if (fs.existsSync(srcAssetsImagesDir)) {
+      app.use('/src/assets/images', express.static(srcAssetsImagesDir, { maxAge: '30d' }));
+    }
     app.use(express.static(distDir, { index: false }));
     app.get('/ad/:adId', async (req, res) => {
       const baseHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');

@@ -65,7 +65,7 @@ async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; contentT
   // Try resizing/compressing images so they are fast on mobile and fit persistent Firestore media storage (<= 420 KB)
   if (
     typeof document !== 'undefined' &&
-    (file.size > 200 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(mime))
+    (file.size > 200 * 1024 || !['image/jpeg', 'image/png'].includes(mime))
   ) {
     const objectUrl = URL.createObjectURL(file);
     try {
