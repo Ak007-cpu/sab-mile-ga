@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   Ban,
+  BarChart3,
   Check,
   CheckCircle2,
   Copy,
@@ -54,6 +55,7 @@ import { CategorySpecsFields, sanitizeAdDetails } from './CategorySpecsFields';
 import { AdminDemoTab } from './AdminDemoTab';
 import { AdminPaidFeaturedTab } from './AdminPaidFeaturedTab';
 import { AdminSliderImagesCard } from './AdminSliderImagesCard';
+import { isValidGaMeasurementId, normalizeGaMeasurementId } from './GoogleAnalyticsManager';
 import {
   adminDeleteBanner,
   adminDeleteCategory,
@@ -204,6 +206,11 @@ export function AdminDashboardView() {
   const [infolinksWsid, setInfolinksWsid] = useState(siteSettings.infolinksWsid ?? '0');
   const [savingAdsterra, setSavingAdsterra] = useState(false);
 
+  // Google Analytics (GA4) Settings
+  const [gaEnabled, setGaEnabled] = useState(siteSettings.gaEnabled === true);
+  const [gaMeasurementId, setGaMeasurementId] = useState(siteSettings.gaMeasurementId || '');
+  const [savingGa, setSavingGa] = useState(false);
+
   // Website Brand Logo Form
   const [customLogoUrl, setCustomLogoUrl] = useState(siteSettings.customLogoUrl || '');
   const [logoUploading, setLogoUploading] = useState(false);
@@ -247,6 +254,8 @@ export function AdminDashboardView() {
     setInfolinksEnabled(siteSettings.infolinksEnabled !== false);
     setInfolinksPid(siteSettings.infolinksPid ?? '3450798');
     setInfolinksWsid(siteSettings.infolinksWsid ?? '0');
+    setGaEnabled(siteSettings.gaEnabled === true);
+    setGaMeasurementId(siteSettings.gaMeasurementId || '');
     setApkEnabled(Boolean(siteSettings.apkEnabled));
     setApkUrl(siteSettings.apkUrl || '');
     setApkVersion(siteSettings.apkVersion || 'v1.0.0');
@@ -816,6 +825,43 @@ export function AdminDashboardView() {
       notify('Could not save ad network settings.', 'error');
     } finally {
       setSavingAdsterra(false);
+    }
+  };
+
+  const handleSaveGoogleAnalytics = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = normalizeGaMeasurementId(gaMeasurementId);
+    if (gaEnabled && !isValidGaMeasurementId(cleaned)) {
+      notify('Enter a valid GA4 Measurement ID (example: G-ABC123DEF4).', 'error');
+      return;
+    }
+    if (cleaned && !isValidGaMeasurementId(cleaned)) {
+      notify('GA4 Measurement ID must look like G-XXXXXXXXXX.', 'error');
+      return;
+    }
+
+    setSavingGa(true);
+    try {
+      await adminSaveWebsiteSettings({
+        siteName: 'SAB MILE GA',
+        showAnnouncement,
+        gaEnabled,
+        gaMeasurementId: cleaned,
+      });
+      await logActivity(
+        firebaseUser.uid,
+        adminName,
+        'ga_settings_updated',
+        'settings',
+        'site',
+        `Updated Google Analytics (Enabled=${gaEnabled}, ID=${cleaned || 'none'})`
+      );
+      setGaMeasurementId(cleaned);
+      notify(gaEnabled ? 'Google Analytics (GA4) saved and active live!' : 'Google Analytics disabled.', 'success');
+    } catch {
+      notify('Could not save Google Analytics settings.', 'error');
+    } finally {
+      setSavingGa(false);
     }
   };
 
@@ -1975,6 +2021,52 @@ export function AdminDashboardView() {
                 className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-60"
               >
                 {savingAdsterra ? 'Saving...' : 'Save Adsterra & Infolinks Settings'}
+              </button>
+            </form>
+
+            <form onSubmit={handleSaveGoogleAnalytics} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+              <div className="flex items-start gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shrink-0">
+                  <BarChart3 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">Google Analytics (GA4)</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Track live visitors and ad views on both website &amp; APK (excluded on <span className="font-mono">/admin</span>).
+                  </p>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs font-bold text-indigo-950 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={gaEnabled}
+                  onChange={(e) => setGaEnabled(e.target.checked)}
+                  className="rounded border-slate-300 text-indigo-700"
+                />
+                <span>Enable Google Analytics (GA4) Tracking</span>
+              </label>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Measurement ID (from Google Analytics → Admin → Data Streams)
+                </label>
+                <input
+                  type="text"
+                  value={gaMeasurementId}
+                  onChange={(e) => setGaMeasurementId(e.target.value.toUpperCase().replace(/\s+/g, ''))}
+                  placeholder="G-XXXXXXXXXX"
+                  maxLength={32}
+                  className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingGa}
+                className="px-5 py-2 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-semibold disabled:opacity-60"
+              >
+                {savingGa ? 'Saving...' : 'Save Google Analytics'}
               </button>
             </form>
           </div>

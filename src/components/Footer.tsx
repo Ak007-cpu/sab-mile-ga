@@ -6,7 +6,27 @@ import { isValidAdsterraHttpsUrl } from './AdsterraManager';
 import { BrandLogo } from './BrandLogo';
 
 export function Footer() {
-  const { lang, t, categories, siteSettings, navigate } = useApp();
+  const { lang, t, categories, siteSettings, setFilters, setSelectedCity, navigate } = useApp();
+
+  const popularSearches: Array<{
+    label: string;
+    categoryId: string;
+    city?: string;
+    area?: string;
+  }> = [
+    { label: 'Used Cars in Karachi', categoryId: 'cars', city: 'Karachi' },
+    { label: 'Used Cars in Lahore', categoryId: 'cars', city: 'Lahore' },
+    { label: 'Mobiles & Tablets Pakistan', categoryId: 'mobiles-tablets' },
+    { label: 'Laptops & Computers', categoryId: 'laptops-computers' },
+    { label: 'Plots in Scheme 33 Karachi', categoryId: 'property-sale', city: 'Karachi', area: 'Scheme 33' },
+    { label: 'Houses for Sale in Pakistan', categoryId: 'property-sale' },
+    { label: 'Flats for Rent in Karachi', categoryId: 'property-rent', city: 'Karachi' },
+    { label: 'Motorcycles & Bikes', categoryId: 'motorcycles' },
+    { label: 'Electronics & Appliances', categoryId: 'electronics-appliances' },
+    { label: 'Jobs in Pakistan', categoryId: 'jobs' },
+    { label: 'Furniture & Home Decor', categoryId: 'furniture-decor' },
+    { label: 'Services in Islamabad', categoryId: 'services', city: 'Islamabad' },
+  ];
 
   return (
     <footer className="bg-gradient-to-b from-white to-slate-100/80 border-t border-slate-200 mt-16">
@@ -136,7 +156,36 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+        <div className="mt-10 pt-6 border-t border-slate-200/70">
+          <h3 className="text-[11px] font-bold text-slate-800 uppercase tracking-wider mb-3">
+            {lang === 'ur' ? 'پاکستان میں مقبول تلاشیں' : 'Popular Searches in Pakistan'}
+          </h3>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-slate-600">
+            {popularSearches.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => {
+                  setSelectedCity(item.city || '');
+                  setFilters({
+                    keyword: '',
+                    categoryId: item.categoryId,
+                    subcategory: '',
+                    make: '',
+                    city: item.city || '',
+                    area: item.area || '',
+                  });
+                  navigate('browse', { categoryId: item.categoryId });
+                }}
+                className="hover:text-emerald-800 hover:underline transition-colors"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
           <p>© {new Date().getFullYear()} SAB MILE GA. All rights reserved.</p>
           <p>Made for Pakistan · All transactions in PKR</p>
         </div>

@@ -307,6 +307,8 @@ export interface WebsiteSettings {
   infolinksEnabled?: boolean;
   infolinksPid?: string;
   infolinksWsid?: string;
+  gaEnabled?: boolean;
+  gaMeasurementId?: string;
   updatedAt?: unknown;
 }
 

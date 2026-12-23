@@ -248,6 +248,7 @@ service cloud.firestore {
           'adsterraSocialBarEnabled', 'adsterraSocialBarUrl',
           'adsterraSmartlinkEnabled', 'adsterraSmartlinkUrl',
           'infolinksEnabled', 'infolinksPid', 'infolinksWsid',
+          'gaEnabled', 'gaMeasurementId',
           'updatedAt'
         ]) &&
         data.siteName is string && data.siteName.size() >= 2 && data.siteName.size() <= 80 &&
@@ -286,6 +287,8 @@ service cloud.firestore {
         (!('infolinksEnabled' in data) || data.infolinksEnabled is bool) &&
         (!('infolinksPid' in data) || (data.infolinksPid is string && data.infolinksPid.size() <= 20 && data.infolinksPid.matches('^[0-9]{0,20}$'))) &&
         (!('infolinksWsid' in data) || (data.infolinksWsid is string && data.infolinksWsid.size() <= 10 && data.infolinksWsid.matches('^[0-9]{0,10}$'))) &&
+        (!('gaEnabled' in data) || data.gaEnabled is bool) &&
+        (!('gaMeasurementId' in data) || (data.gaMeasurementId is string && data.gaMeasurementId.size() <= 32 && data.gaMeasurementId.matches('^(|G-[A-Z0-9]{4,20})$'))) &&
         data.updatedAt is timestamp;
     }
 

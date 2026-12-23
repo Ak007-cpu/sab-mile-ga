@@ -148,29 +148,32 @@ const DEFAULT_SITE_SETTINGS: WebsiteSettings = {
   infolinksEnabled: true,
   infolinksPid: '3450798',
   infolinksWsid: '0',
+  gaEnabled: false,
+  gaMeasurementId: '',
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-function parseInitialRoute(): { view: PageView; adId: string | null; categoryId: string } {
-  if (typeof window === 'undefined') return { view: 'home', adId: null, categoryId: '' };
+function parseInitialRoute(): { view: PageView; adId: string | null; categoryId: string; keyword: string } {
+  if (typeof window === 'undefined') return { view: 'home', adId: null, categoryId: '', keyword: '' };
   const path = window.location.pathname;
-  if (path.startsWith('/admin')) return { view: 'admin', adId: null, categoryId: '' };
-  if (path.startsWith('/post-ad')) return { view: 'post-ad', adId: null, categoryId: '' };
-  if (path.startsWith('/dashboard')) return { view: 'dashboard', adId: null, categoryId: '' };
-  if (path.startsWith('/messages')) return { view: 'messages', adId: null, categoryId: '' };
-  if (path.startsWith('/browse')) return { view: 'browse', adId: null, categoryId: '' };
+  const keyword = (new URLSearchParams(window.location.search).get('q') || '').trim().slice(0, 120);
+  if (path.startsWith('/admin')) return { view: 'admin', adId: null, categoryId: '', keyword: '' };
+  if (path.startsWith('/post-ad')) return { view: 'post-ad', adId: null, categoryId: '', keyword: '' };
+  if (path.startsWith('/dashboard')) return { view: 'dashboard', adId: null, categoryId: '', keyword: '' };
+  if (path.startsWith('/messages')) return { view: 'messages', adId: null, categoryId: '', keyword: '' };
+  if (path.startsWith('/browse')) return { view: 'browse', adId: null, categoryId: '', keyword };
   if (path.startsWith('/category/')) {
-    return { view: 'browse', adId: null, categoryId: path.replace('/category/', '').trim() };
+    return { view: 'browse', adId: null, categoryId: path.replace('/category/', '').trim(), keyword };
   }
   if (path.startsWith('/ad/')) {
-    return { view: 'ad-detail', adId: path.replace('/ad/', '').trim(), categoryId: '' };
+    return { view: 'ad-detail', adId: path.replace('/ad/', '').trim(), categoryId: '', keyword: '' };
   }
-  if (path.startsWith('/about')) return { view: 'about', adId: null, categoryId: '' };
-  if (path.startsWith('/contact')) return { view: 'contact', adId: null, categoryId: '' };
-  if (path.startsWith('/privacy')) return { view: 'privacy', adId: null, categoryId: '' };
-  if (path.startsWith('/terms')) return { view: 'terms', adId: null, categoryId: '' };
-  return { view: 'home', adId: null, categoryId: '' };
+  if (path.startsWith('/about')) return { view: 'about', adId: null, categoryId: '', keyword: '' };
+  if (path.startsWith('/contact')) return { view: 'contact', adId: null, categoryId: '', keyword: '' };
+  if (path.startsWith('/privacy')) return { view: 'privacy', adId: null, categoryId: '', keyword: '' };
+  if (path.startsWith('/terms')) return { view: 'terms', adId: null, categoryId: '', keyword: '' };
+  return { view: 'home', adId: null, categoryId: '', keyword };
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -199,6 +202,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [filters, setFiltersState] = useState<SearchFilters>({
     ...DEFAULT_FILTERS,
     categoryId: initialRoute.categoryId,
+    keyword: initialRoute.keyword,
   });
 
   const [firestoreCategories, setFirestoreCategories] = useState<Category[]>([]);
