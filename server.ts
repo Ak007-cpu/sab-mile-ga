@@ -561,14 +561,15 @@ async function fetchPublicAdShareMeta(adId: string): Promise<AdShareMeta | null>
   if (!firebaseProjectId || !firebaseDatabaseId || !/^[a-zA-Z0-9_-]{2,128}$/.test(adId)) {
     return null;
   }
-  const cols = ['ads', 'paid_featured_ads', 'demo_ads'];
-  for (const col of cols) {
+  const cols = ['ads', 'paid_featured_ads', 'demo_ads'] as const;
+
+  const fetchFromCol = async (col: (typeof cols)[number]): Promise<AdShareMeta | null> => {
     try {
       const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
         firebaseProjectId
       )}/databases/${encodeURIComponent(firebaseDatabaseId)}/documents/${col}/${encodeURIComponent(adId)}`;
-      const resp = await fetch(url, { signal: AbortSignal.timeout(1500) });
-      if (!resp.ok) continue;
+      const resp = await fetch(url, { signal: AbortSignal.timeout(3500) });
+      if (!resp.ok) return null;
       const doc = (await resp.json()) as {
         fields?: {
           title?: { stringValue?: string };
@@ -582,12 +583,15 @@ async function fetchPublicAdShareMeta(adId: string): Promise<AdShareMeta | null>
         };
       };
       const f = doc.fields;
-      if (!f?.title?.stringValue) continue;
-      if (col === 'ads' && f.status?.stringValue !== 'approved') continue;
-      if (col !== 'ads' && f.isActive?.booleanValue === false) continue;
+      if (!f?.title?.stringValue) return null;
+      if (col === 'ads' && f.status?.stringValue !== 'approved') return null;
+      if (col !== 'ads' && f.isActive?.booleanValue === false) return null;
 
       const rawPrice = f.price?.integerValue ? Number(f.price.integerValue) : (f.price?.doubleValue ?? 0);
-      const firstImg = f.images?.arrayValue?.values?.[0]?.stringValue;
+      const allImgs = (f.images?.arrayValue?.values || [])
+        .map((v) => v?.stringValue?.trim() || '')
+        .filter(Boolean);
+      const firstImg = allImgs[0] || undefined;
       return {
         title: f.title.stringValue,
         description: f.description?.stringValue || 'View full details on SAB MILE GA.',
@@ -597,10 +601,12 @@ async function fetchPublicAdShareMeta(adId: string): Promise<AdShareMeta | null>
         image: firstImg,
       };
     } catch {
-      // try next collection
+      return null;
     }
-  }
-  return null;
+  };
+
+  const results = await Promise.all(cols.map(fetchFromCol));
+  return results.find((item): item is AdShareMeta => item !== null) || null;
 }
 
 function injectAdOpenGraphTags(html: string, origin: string, adId: string, meta: AdShareMeta): string {
@@ -620,6 +626,7 @@ function injectAdOpenGraphTags(html: string, origin: string, adId: string, meta:
   const safeDesc = escapeHtml(rawDesc);
   const safeUrl = escapeHtml(pageUrl);
   const safeImg = absImage ? escapeHtml(absImage) : '';
+  const safeAlt = escapeHtml(meta.title);
 
   let next = html
     .replace(/<title>[^<]*<\/title>/i, `<title>${safeTitle}</title>`)
@@ -644,8 +651,15 @@ function injectAdOpenGraphTags(html: string, origin: string, adId: string, meta:
   }
 
   if (safeImg) {
+    // Replace existing logo og:image / twitter:image tags so social crawlers always pick the product photo first
+    next = next
+      .replace(/<meta\s+property="og:image(:secure_url|:alt)?"\s+content="[^"]*"\s*\/?>/gi, '')
+      .replace(/<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/gi, '');
+
     const imgTags = [
       `<meta property="og:image" content="${safeImg}" />`,
+      `<meta property="og:image:secure_url" content="${safeImg}" />`,
+      `<meta property="og:image:alt" content="${safeAlt}" />`,
       `<meta name="twitter:image" content="${safeImg}" />`,
     ].join('\n    ');
     next = next.replace('</head>', `    ${imgTags}\n  </head>`);
