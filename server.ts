@@ -1114,6 +1114,13 @@ app.get('/sitemap.xml', async (_req, res) => {
   res.send(xml);
 });
 
+app.get('/googlee6deb1dd783c4b89.html', (_req, res) => {
+  res
+    .status(200)
+    .set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+    .send('google-site-verification: googlee6deb1dd783c4b89.html');
+});
+
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const message = err instanceof Error ? err.message : 'Upload failed';
   res.status(400).json({ error: message });
