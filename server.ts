@@ -968,6 +968,152 @@ app.get('/manifest.webmanifest', async (req, res) => {
   });
 });
 
+let cachedSitemapXml: { xml: string; fetchedAt: number } | null = null;
+const STATIC_SITEMAP_CATEGORIES = [
+  'mobiles-tablets',
+  'laptops-computers',
+  'cars',
+  'motorcycles',
+  'property-sale',
+  'property-rent',
+  'vehicles',
+  'electronics-appliances',
+  'furniture-decor',
+  'fashion-beauty',
+  'jobs',
+  'services',
+  'animals-pets',
+  'sports-hobbies',
+  'business-industrial',
+  'other-products',
+];
+
+function escapeXml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+async function fetchLiveAdIdsForSitemap(): Promise<Array<{ id: string; lastmod?: string }>> {
+  if (!firebaseProjectId || !firebaseDatabaseId) return [];
+  const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseProjectId
+  )}/databases/${encodeURIComponent(firebaseDatabaseId)}/documents:runQuery`;
+
+  const queryCollection = async (
+    collectionId: string,
+    fieldPath: string,
+    valueObj: Record<string, unknown>
+  ): Promise<Array<{ id: string; lastmod?: string }>> => {
+    try {
+      const resp = await fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(4000),
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId }],
+            where: { fieldFilter: { field: { fieldPath }, op: 'EQUAL', value: valueObj } },
+            select: { fields: [{ fieldPath: 'id' }, { fieldPath: 'updatedAt' }] },
+            limit: 500,
+          },
+        }),
+      });
+      if (!resp.ok) return [];
+      const rows = (await resp.json()) as Array<{
+        document?: {
+          name?: string;
+          updateTime?: string;
+          fields?: { id?: { stringValue?: string }; updatedAt?: { timestampValue?: string } };
+        };
+      }>;
+      const items: Array<{ id: string; lastmod?: string }> = [];
+      for (const row of Array.isArray(rows) ? rows : []) {
+        const doc = row.document;
+        if (!doc?.name) continue;
+        const id = (doc.fields?.id?.stringValue || doc.name.split('/').pop() || '').trim();
+        if (!/^[a-zA-Z0-9_-]{2,128}$/.test(id)) continue;
+        const rawTime = doc.fields?.updatedAt?.timestampValue || doc.updateTime || '';
+        const lastmod = /^\d{4}-\d{2}-\d{2}/.test(rawTime) ? rawTime.slice(0, 10) : undefined;
+        items.push({ id, lastmod });
+      }
+      return items;
+    } catch {
+      return [];
+    }
+  };
+
+  const [approvedAds, paidAds] = await Promise.all([
+    queryCollection('ads', 'status', { stringValue: 'approved' }),
+    queryCollection('paid_featured_ads', 'isActive', { booleanValue: true }),
+  ]);
+
+  const seen = new Set<string>();
+  const combined: Array<{ id: string; lastmod?: string }> = [];
+  for (const item of [...paidAds, ...approvedAds]) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    combined.push(item);
+  }
+  return combined;
+}
+
+app.get('/sitemap.xml', async (_req, res) => {
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=600');
+  if (cachedSitemapXml && Date.now() - cachedSitemapXml.fetchedAt < 10 * 60 * 1000) {
+    res.send(cachedSitemapXml.xml);
+    return;
+  }
+
+  const origin = PUBLIC_DEFAULT_ORIGIN;
+  const entries: Array<{ loc: string; changefreq: string; priority: string; lastmod?: string }> = [
+    { loc: `${origin}/`, changefreq: 'daily', priority: '1.0' },
+    { loc: `${origin}/browse`, changefreq: 'hourly', priority: '0.9' },
+    ...STATIC_SITEMAP_CATEGORIES.map((cat) => ({
+      loc: `${origin}/category/${cat}`,
+      changefreq: 'daily',
+      priority: '0.8',
+    })),
+    { loc: `${origin}/about`, changefreq: 'monthly', priority: '0.5' },
+    { loc: `${origin}/contact`, changefreq: 'monthly', priority: '0.5' },
+    { loc: `${origin}/privacy`, changefreq: 'monthly', priority: '0.4' },
+    { loc: `${origin}/terms`, changefreq: 'monthly', priority: '0.4' },
+  ];
+
+  const liveAds = await fetchLiveAdIdsForSitemap();
+  for (const ad of liveAds) {
+    entries.push({
+      loc: `${origin}/ad/${encodeURIComponent(ad.id)}`,
+      changefreq: 'weekly',
+      priority: '0.7',
+      lastmod: ad.lastmod,
+    });
+  }
+
+  const xml =
+    `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+    entries
+      .map(
+        (e) =>
+          `  <url>\n` +
+          `    <loc>${escapeXml(e.loc)}</loc>\n` +
+          (e.lastmod ? `    <lastmod>${e.lastmod}</lastmod>\n` : '') +
+          `    <changefreq>${e.changefreq}</changefreq>\n` +
+          `    <priority>${e.priority}</priority>\n` +
+          `  </url>`
+      )
+      .join('\n') +
+    `\n</urlset>\n`;
+
+  cachedSitemapXml = { xml, fetchedAt: Date.now() };
+  res.send(xml);
+});
+
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const message = err instanceof Error ? err.message : 'Upload failed';
   res.status(400).json({ error: message });
