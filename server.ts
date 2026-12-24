@@ -4,6 +4,7 @@ import path from 'node:path';
 import express from 'express';
 import multer from 'multer';
 import dotenv from 'dotenv';
+import sharp from 'sharp';
 
 dotenv.config();
 
@@ -498,33 +499,57 @@ function sendMediaBuffer(
   res.send(buffer);
 }
 
-// Serve persistent Firestore-stored images & short clips (survives Render restarts/redeploys)
-app.get('/api/media/:mediaId', async (req, res) => {
-  const mediaId = req.params.mediaId || '';
-  if (!/^[a-zA-Z0-9_-]{2,128}$/.test(mediaId)) {
-    res.status(400).send('Invalid media ID');
-    return;
-  }
+const ogJpegCache = new Map<string, { buffer: Buffer; width: number; height: number }>();
 
-  const cached = mediaMemoryCache.get(mediaId);
-  if (cached) {
-    sendMediaBuffer(req, res, cached.contentType, cached.buffer);
-    return;
+function cacheOgJpeg(key: string, value: { buffer: Buffer; width: number; height: number }): void {
+  if (ogJpegCache.size > 120) {
+    const oldestKey = ogJpegCache.keys().next().value;
+    if (oldestKey) ogJpegCache.delete(oldestKey);
   }
+  ogJpegCache.set(key, value);
+}
+
+async function convertBufferToOgJpeg(
+  cacheKey: string,
+  inputBuffer: Buffer
+): Promise<{ buffer: Buffer; width: number; height: number } | null> {
+  const cached = ogJpegCache.get(cacheKey);
+  if (cached) return cached;
+  try {
+    const { data, info } = await sharp(inputBuffer)
+      .rotate()
+      .resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 82, mozjpeg: true })
+      .toBuffer({ resolveWithObject: true });
+    const result = {
+      buffer: data,
+      width: info.width || 0,
+      height: info.height || 0,
+    };
+    cacheOgJpeg(cacheKey, result);
+    return result;
+  } catch {
+    return null;
+  }
+}
+
+async function loadPersistentMedia(
+  mediaId: string
+): Promise<{ contentType: string; buffer: Buffer } | { errorStatus: number; errorMessage: string }> {
+  const cached = mediaMemoryCache.get(mediaId);
+  if (cached) return cached;
 
   if (!firebaseProjectId || !firebaseDatabaseId) {
-    res.status(404).send('Media service unavailable');
-    return;
+    return { errorStatus: 404, errorMessage: 'Media service unavailable' };
   }
 
   try {
     const docUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
       firebaseProjectId
     )}/databases/${encodeURIComponent(firebaseDatabaseId)}/documents/media/${encodeURIComponent(mediaId)}`;
-    const resp = await fetch(docUrl);
+    const resp = await fetch(docUrl, { signal: AbortSignal.timeout(4500) });
     if (!resp.ok) {
-      res.status(resp.status === 404 ? 404 : 502).send('Media not found');
-      return;
+      return { errorStatus: resp.status === 404 ? 404 : 502, errorMessage: 'Media not found' };
     }
     const data = (await resp.json()) as {
       fields?: {
@@ -535,8 +560,7 @@ app.get('/api/media/:mediaId', async (req, res) => {
     const contentType = data.fields?.contentType?.stringValue || 'image/jpeg';
     const b64 = data.fields?.dataBase64?.stringValue || '';
     if (!PERSISTENT_MEDIA_TYPES.has(contentType) || !b64) {
-      res.status(404).send('Invalid media record');
-      return;
+      return { errorStatus: 404, errorMessage: 'Invalid media record' };
     }
 
     const buffer = Buffer.from(b64, 'base64');
@@ -544,12 +568,93 @@ app.get('/api/media/:mediaId', async (req, res) => {
       const oldestKey = mediaMemoryCache.keys().next().value;
       if (oldestKey) mediaMemoryCache.delete(oldestKey);
     }
-    mediaMemoryCache.set(mediaId, { contentType, buffer });
-
-    sendMediaBuffer(req, res, contentType, buffer);
+    const record = { contentType, buffer };
+    mediaMemoryCache.set(mediaId, record);
+    return record;
   } catch {
-    res.status(502).send('Failed to load media');
+    return { errorStatus: 502, errorMessage: 'Failed to load media' };
   }
+}
+
+// Serve persistent Firestore-stored images & short clips (survives Render restarts/redeploys)
+app.get('/api/media/:mediaId', async (req, res) => {
+  const mediaId = req.params.mediaId || '';
+  if (!/^[a-zA-Z0-9_-]{2,128}$/.test(mediaId)) {
+    res.status(400).send('Invalid media ID');
+    return;
+  }
+  const result = await loadPersistentMedia(mediaId);
+  if ('errorStatus' in result) {
+    res.status(result.errorStatus).send(result.errorMessage);
+    return;
+  }
+  sendMediaBuffer(req, res, result.contentType, result.buffer);
+});
+
+// WhatsApp / Facebook / Social Preview JPEG endpoint — converts WebP/AVIF/PNG & large JPEGs into crisp <300KB JPEG
+app.get('/api/og-image/media/:mediaFile', async (req, res) => {
+  const rawFile = req.params.mediaFile || '';
+  const mediaId = rawFile.replace(/\.jpe?g$/i, '');
+  if (!/^[a-zA-Z0-9_-]{2,128}$/.test(mediaId)) {
+    res.status(400).send('Invalid media ID');
+    return;
+  }
+  const result = await loadPersistentMedia(mediaId);
+  if ('errorStatus' in result) {
+    res.status(result.errorStatus).send(result.errorMessage);
+    return;
+  }
+  if (!result.contentType.startsWith('image/')) {
+    res.status(415).send('Media is not an image');
+    return;
+  }
+  const converted = await convertBufferToOgJpeg(`media:${mediaId}`, result.buffer);
+  if (converted) {
+    sendMediaBuffer(req, res, 'image/jpeg', converted.buffer);
+    return;
+  }
+  sendMediaBuffer(req, res, result.contentType, result.buffer);
+});
+
+app.get('/api/og-image/asset/:filename', async (req, res) => {
+  const rawName = (req.params.filename || '').replace(/\.og\.jpg$/i, '');
+  if (!/^[a-zA-Z0-9_.-]+$/.test(rawName)) {
+    res.status(400).send('Invalid filename');
+    return;
+  }
+  const assetsDir = path.resolve(rootDir, 'src', 'assets', 'images');
+  const resolved = path.resolve(assetsDir, rawName);
+  if (!resolved.startsWith(assetsDir + path.sep) || !fs.existsSync(resolved)) {
+    res.status(404).send('Not found');
+    return;
+  }
+  const inputBuffer = fs.readFileSync(resolved);
+  const converted = await convertBufferToOgJpeg(`asset:${rawName}`, inputBuffer);
+  if (converted) {
+    sendMediaBuffer(req, res, 'image/jpeg', converted.buffer);
+    return;
+  }
+  sendMediaBuffer(req, res, guessIconMimeType(rawName), inputBuffer);
+});
+
+app.get('/api/og-image/upload/:filename', async (req, res) => {
+  const rawName = (req.params.filename || '').replace(/\.og\.jpg$/i, '');
+  if (!/^[a-zA-Z0-9_.-]+$/.test(rawName)) {
+    res.status(400).send('Invalid filename');
+    return;
+  }
+  const resolved = path.resolve(uploadsDir, rawName);
+  if (!resolved.startsWith(uploadsDir + path.sep) || !fs.existsSync(resolved)) {
+    res.status(404).send('Not found');
+    return;
+  }
+  const inputBuffer = fs.readFileSync(resolved);
+  const converted = await convertBufferToOgJpeg(`upload:${rawName}`, inputBuffer);
+  if (converted) {
+    sendMediaBuffer(req, res, 'image/jpeg', converted.buffer);
+    return;
+  }
+  sendMediaBuffer(req, res, guessIconMimeType(rawName), inputBuffer);
 });
 
 function escapeHtml(raw: string): string {
@@ -569,6 +674,8 @@ interface AdShareMeta {
   area: string;
   image?: string;
   imageType?: string;
+  imageWidth?: number;
+  imageHeight?: number;
 }
 
 async function fetchPublicAdShareMeta(adId: string): Promise<AdShareMeta | null> {
@@ -623,31 +730,69 @@ async function fetchPublicAdShareMeta(adId: string): Promise<AdShareMeta | null>
   const found = results.find((item): item is AdShareMeta => item !== null) || null;
   if (!found || !found.image) return found;
 
-  // Detect accurate image MIME type so WhatsApp/Facebook always render the product photo
-  const mediaMatch = found.image.match(/^\/api\/media\/([a-zA-Z0-9_-]{2,128})$/);
+  // Map local/Firestore images to our fast JPEG OG endpoint so WhatsApp/Facebook always render product photos
+  const cleanImg = found.image.split('?')[0];
+  const mediaMatch = cleanImg.match(/^\/api\/media\/([a-zA-Z0-9_-]{2,128})$/);
   if (mediaMatch) {
+    const mediaId = mediaMatch[1];
+    found.image = `/api/og-image/media/${mediaId}.jpg`;
+    found.imageType = 'image/jpeg';
     try {
-      const mUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-        firebaseProjectId
-      )}/databases/${encodeURIComponent(firebaseDatabaseId)}/documents/media/${encodeURIComponent(
-        mediaMatch[1]
-      )}?mask.fieldPaths=contentType`;
-      const mResp = await fetch(mUrl, { signal: AbortSignal.timeout(2000) });
-      if (mResp.ok) {
-        const mDoc = (await mResp.json()) as {
-          fields?: { contentType?: { stringValue?: string } };
-        };
-        const cType = mDoc.fields?.contentType?.stringValue;
-        if (cType && PERSISTENT_MEDIA_TYPES.has(cType)) {
-          found.imageType = cType;
+      const mediaRec = await loadPersistentMedia(mediaId);
+      if (!('errorStatus' in mediaRec) && mediaRec.contentType.startsWith('image/')) {
+        const converted = await convertBufferToOgJpeg(`media:${mediaId}`, mediaRec.buffer);
+        if (converted) {
+          found.imageWidth = converted.width || undefined;
+          found.imageHeight = converted.height || undefined;
         }
       }
     } catch {
-      // fall back to extension guess
+      // still emit the .jpg OG endpoint URL
     }
-  } else {
-    found.imageType = guessIconMimeType(found.image);
+    return found;
   }
+
+  const assetMatch = cleanImg.match(/^\/src\/assets\/images\/([a-zA-Z0-9_.-]+)$/);
+  if (assetMatch) {
+    const filename = assetMatch[1];
+    const resolved = path.resolve(rootDir, 'src', 'assets', 'images', filename);
+    if (resolved.startsWith(path.resolve(rootDir, 'src', 'assets', 'images') + path.sep) && fs.existsSync(resolved)) {
+      found.image = `/api/og-image/asset/${filename}.og.jpg`;
+      found.imageType = 'image/jpeg';
+      try {
+        const converted = await convertBufferToOgJpeg(`asset:${filename}`, fs.readFileSync(resolved));
+        if (converted) {
+          found.imageWidth = converted.width || undefined;
+          found.imageHeight = converted.height || undefined;
+        }
+      } catch {
+        // still emit the .jpg OG endpoint URL
+      }
+      return found;
+    }
+  }
+
+  const uploadMatch = cleanImg.match(/^\/uploads\/([a-zA-Z0-9_.-]+)$/);
+  if (uploadMatch) {
+    const filename = uploadMatch[1];
+    const resolved = path.resolve(uploadsDir, filename);
+    if (resolved.startsWith(uploadsDir + path.sep) && fs.existsSync(resolved)) {
+      found.image = `/api/og-image/upload/${filename}.og.jpg`;
+      found.imageType = 'image/jpeg';
+      try {
+        const converted = await convertBufferToOgJpeg(`upload:${filename}`, fs.readFileSync(resolved));
+        if (converted) {
+          found.imageWidth = converted.width || undefined;
+          found.imageHeight = converted.height || undefined;
+        }
+      } catch {
+        // still emit the .jpg OG endpoint URL
+      }
+      return found;
+    }
+  }
+
+  found.imageType = guessIconMimeType(cleanImg);
   return found;
 }
 
@@ -696,14 +841,22 @@ function injectAdOpenGraphTags(html: string, origin: string, adId: string, meta:
     metaTags.push(
       `<meta property="og:image" content="${safeImg}" />`,
       `<meta property="og:image:secure_url" content="${safeImg}" />`,
-      `<meta property="og:image:type" content="${safeType}" />`,
+      `<meta property="og:image:type" content="${safeType}" />`
+    );
+    if (meta.imageWidth && meta.imageHeight) {
+      metaTags.push(
+        `<meta property="og:image:width" content="${meta.imageWidth}" />`,
+        `<meta property="og:image:height" content="${meta.imageHeight}" />`
+      );
+    }
+    metaTags.push(
       `<meta property="og:image:alt" content="${safeAlt}" />`,
       `<meta name="twitter:image" content="${safeImg}" />`,
       `<meta name="twitter:image:alt" content="${safeAlt}" />`
     );
   }
 
-  return next.replace('</head>', `    ${metaTags.join('\n    ')}\n  </head>`);
+  return next.replace(/<\/head>/i, `    ${metaTags.join('\n    ')}\n  </head>`);
 }
 
 const DEFAULT_LOGO_PATH = '/assets/aistudio/SabMilega_Marketplace_Logo_a73bca0e.png';
@@ -857,7 +1010,7 @@ async function startServer() {
         const withIcon = injectSiteLogoTags(rawHtml, origin, activeLogo);
         const withOg = injectAdOpenGraphTags(withIcon, origin, adId, meta);
         const transformed = await vite.transformIndexHtml(req.originalUrl, withOg);
-        res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
+        res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(transformed);
       } catch {
         next();
       }
