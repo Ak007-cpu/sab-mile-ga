@@ -171,7 +171,37 @@ export function AdsterraSmartlinkBanner() {
   );
 }
 
-export function AdOneTimeSponsorPopup({ adId }: { adId: string }) {
+interface OneTimeSponsorDialogProps {
+  storageKey: string;
+  active: boolean;
+  eyebrowUr: string;
+  eyebrowEn: string;
+  titleUr: string;
+  titleEn: string;
+  bodyUr: string;
+  bodyEn: string;
+  ctaUr: string;
+  ctaEn: string;
+  skipUr: string;
+  skipEn: string;
+  zIndexClass?: string;
+}
+
+function OneTimeSponsorDialog({
+  storageKey,
+  active,
+  eyebrowUr,
+  eyebrowEn,
+  titleUr,
+  titleEn,
+  bodyUr,
+  bodyEn,
+  ctaUr,
+  ctaEn,
+  skipUr,
+  skipEn,
+  zIndexClass = 'z-50',
+}: OneTimeSponsorDialogProps) {
   const { siteSettings, lang, view } = useApp();
   const [open, setOpen] = useState(false);
 
@@ -185,8 +215,7 @@ export function AdOneTimeSponsorPopup({ adId }: { adId: string }) {
 
   useEffect(() => {
     setOpen(false);
-    if (!adId || !safeUrl || typeof window === 'undefined') return;
-    const storageKey = `smg_ad_popup_${adId}`;
+    if (!active || !storageKey || !safeUrl || typeof window === 'undefined') return;
     try {
       if (window.sessionStorage.getItem(storageKey) === '1') {
         return;
@@ -201,9 +230,9 @@ export function AdOneTimeSponsorPopup({ adId }: { adId: string }) {
         // ignore storage restriction
       }
       setOpen(true);
-    }, 350);
+    }, 150);
     return () => window.clearTimeout(timer);
-  }, [adId, safeUrl]);
+  }, [active, storageKey, safeUrl]);
 
   useEffect(() => {
     if (!open) return;
@@ -218,7 +247,7 @@ export function AdOneTimeSponsorPopup({ adId }: { adId: string }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs`}
       role="dialog"
       aria-modal="true"
       aria-label="Sponsored offer"
@@ -240,21 +269,17 @@ export function AdOneTimeSponsorPopup({ adId }: { adId: string }) {
 
           <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-2">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>{lang === 'ur' ? 'اسپانسرڈ آفر' : 'Sponsored Offer'}</span>
+            <span>{lang === 'ur' ? eyebrowUr : eyebrowEn}</span>
           </div>
 
           <h3 className={`text-lg font-extrabold leading-snug pr-6 ${lang === 'ur' ? 'font-urdu' : ''}`}>
-            {lang === 'ur'
-              ? 'خاص ڈیلز اور آفر دیکھنے کے لیے کلک کریں'
-              : 'Special Partner Offer — One-Time View'}
+            {lang === 'ur' ? titleUr : titleEn}
           </h3>
         </div>
 
         <div className="p-5 space-y-3">
           <p className={`text-xs text-slate-600 leading-relaxed ${lang === 'ur' ? 'font-urdu' : ''}`}>
-            {lang === 'ur'
-              ? 'اسپانسرڈ لنک نئے ٹیب میں کھلے گا — آپ اس اشتہار پر واپس آسانی سے رہیں گے۔'
-              : 'This sponsored partner link opens safely in a new tab. You stay right on this listing.'}
+            {lang === 'ur' ? bodyUr : bodyEn}
           </p>
 
           <div className="flex flex-col gap-2 pt-1">
@@ -265,7 +290,7 @@ export function AdOneTimeSponsorPopup({ adId }: { adId: string }) {
               onClick={() => setOpen(false)}
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 text-sm font-extrabold shadow-sm transition-colors"
             >
-              <span>{lang === 'ur' ? 'آفر دیکھیں' : 'View Sponsored Offer'}</span>
+              <span>{lang === 'ur' ? ctaUr : ctaEn}</span>
               <ExternalLink className="w-4 h-4" />
             </a>
             <button
@@ -273,7 +298,7 @@ export function AdOneTimeSponsorPopup({ adId }: { adId: string }) {
               onClick={() => setOpen(false)}
               className="w-full px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
             >
-              {lang === 'ur' ? 'اشتہار پر جائیں (بند کریں)' : 'Skip & Continue to Ad'}
+              {lang === 'ur' ? skipUr : skipEn}
             </button>
           </div>
         </div>
@@ -282,3 +307,148 @@ export function AdOneTimeSponsorPopup({ adId }: { adId: string }) {
   );
 }
 
+export function AdOneTimeSponsorPopup({ adId }: { adId: string }) {
+  return (
+    <OneTimeSponsorDialog
+      storageKey={adId ? `smg_ad_popup_${adId}` : ''}
+      active={Boolean(adId)}
+      eyebrowUr="اسپانسرڈ آفر"
+      eyebrowEn="Sponsored Offer"
+      titleUr="خاص ڈیلز اور آفر دیکھنے کے لیے کلک کریں"
+      titleEn="Special Partner Offer — One-Time View"
+      bodyUr="اسپانسرڈ لنک نئے ٹیب میں کھلے گا — آپ اس اشتہار پر واپس آسانی سے رہیں گے۔"
+      bodyEn="This sponsored partner link opens safely in a new tab. You stay right on this listing."
+      ctaUr="آفر دیکھیں"
+      ctaEn="View Sponsored Offer"
+      skipUr="اشتہار پر جائیں (بند کریں)"
+      skipEn="Skip & Continue to Ad"
+      zIndexClass="z-50"
+    />
+  );
+}
+
+export function RegisterOneTimeSponsorPopup({ active }: { active: boolean }) {
+  return (
+    <OneTimeSponsorDialog
+      storageKey="smg_register_popup_seen"
+      active={active}
+      eyebrowUr="اسپانسرڈ آفر"
+      eyebrowEn="Sponsored Offer"
+      titleUr="رجسٹر یا سائن ان کرنے سے پہلے ایک آفر دیکھیں"
+      titleEn="One-Time Partner Offer Before You Sign In"
+      bodyUr="اسپانسرڈ لنک نئے ٹیب میں کھلے گا — آپ آسانی سے رجسٹریشن یا لاگ ان جاری رکھ سکیں گے۔"
+      bodyEn="This sponsored partner link opens safely in a new tab. Your sign-in / registration stays right here."
+      ctaUr="آفر دیکھیں"
+      ctaEn="Open Sponsored Offer"
+      skipUr="رجسٹریشن / لاگ ان جاری رکھیں"
+      skipEn="Continue to Sign In / Register"
+      zIndexClass="z-[60]"
+    />
+  );
+}
+
+
+const ADSTERRA_NATIVE_BANNER_SRC = 'https://bicea.org/21/7d89e0c05b02ccf04473e50363639da0';
+const ADSTERRA_NATIVE_CONTAINER_ID = 'container-7d89e0c05b02ccf04473e50363639da0';
+
+export function AdsterraNativeBanner() {
+  const { siteSettings, view } = useApp();
+  const enabled =
+    view !== 'admin' &&
+    !isAdBypassRoute() &&
+    AD_SAFE_PASSIVE_VIEWS.has(view) &&
+    siteSettings.adsterraEnabled !== false;
+
+  useEffect(() => {
+    if (!enabled) return;
+    const container = document.getElementById(ADSTERRA_NATIVE_CONTAINER_ID);
+    if (!container) return;
+
+    const existing = document.querySelector<HTMLScriptElement>(
+      `script[data-adsterra-slot="native-banner"]`
+    );
+    if (existing) existing.remove();
+
+    const script = document.createElement('script');
+    script.async = true;
+    script.setAttribute('data-cfasync', 'false');
+    script.setAttribute('fetchpriority', 'high');
+    script.setAttribute('data-adsterra-slot', 'native-banner');
+    script.src = ADSTERRA_NATIVE_BANNER_SRC;
+    container.parentNode?.insertBefore(script, container);
+
+    return () => {
+      script.remove();
+    };
+  }, [enabled]);
+
+  if (!enabled) return null;
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6" aria-label="Sponsored ads">
+      <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 overflow-hidden">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+          Sponsored
+        </p>
+        <div id={ADSTERRA_NATIVE_CONTAINER_ID} className="w-full min-h-[60px]" />
+      </div>
+    </section>
+  );
+}
+
+const ADSTERRA_BANNER_468X60_SRC = 'https://bicea.org/22/770125fa74fcf66dd3f6c5c55bf0c69b';
+const ADSTERRA_BANNER_468X60_KEY = '770125fa74fcf66dd3f6c5c55bf0c69b';
+
+const ADSTERRA_BANNER_468X60_SRCDOC = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: transparent; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<script type="text/javascript">
+  atOptions = {
+    'key' : '${ADSTERRA_BANNER_468X60_KEY}',
+    'format' : 'iframe',
+    'height' : 60,
+    'width' : 468,
+    'params' : {}
+  };
+</script>
+<script type="text/javascript" data-cfasync="false" src="${ADSTERRA_BANNER_468X60_SRC}"></script>
+</body>
+</html>`;
+
+export function AdsterraBanner468x60() {
+  const { siteSettings, view } = useApp();
+  const enabled =
+    view !== 'admin' &&
+    !isAdBypassRoute() &&
+    AD_SAFE_PASSIVE_VIEWS.has(view) &&
+    siteSettings.adsterraEnabled !== false;
+
+  if (!enabled) return null;
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6" aria-label="Sponsored banner">
+      <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-col items-center justify-center overflow-hidden">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5 self-start">
+          Sponsored
+        </p>
+        <div className="w-full overflow-x-auto flex justify-center">
+          <iframe
+            title="Sponsored banner 468x60"
+            srcDoc={ADSTERRA_BANNER_468X60_SRCDOC}
+            width={468}
+            height={60}
+            scrolling="no"
+            frameBorder={0}
+            className="w-[468px] h-[60px] shrink-0 border-0"
+          />
+        </div>
+      </div>
+    </section>
+  );
+}

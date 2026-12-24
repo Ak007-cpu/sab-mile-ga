@@ -15,6 +15,7 @@ import { AlertCircle, CheckCircle2, Mail, Phone, ShieldCheck, X } from 'lucide-r
 import { useApp } from '../contexts/AppContext';
 import { auth } from '../lib/firebase';
 import { syncUserProfileOnLogin } from '../services/marketplaceService';
+import { RegisterOneTimeSponsorPopup } from './AdsterraManager';
 
 type AuthTab = 'google' | 'phone' | 'email';
 
@@ -446,6 +447,7 @@ export function AuthModal() {
           )}
         </div>
       </div>
+      <RegisterOneTimeSponsorPopup active={authModalOpen} />
     </div>
   );
 }

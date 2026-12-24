@@ -187,19 +187,19 @@ export function AdminDashboardView() {
   const [adsterraEnabled, setAdsterraEnabled] = useState(siteSettings.adsterraEnabled !== false);
   const [adsterraPopunderEnabled, setAdsterraPopunderEnabled] = useState(siteSettings.adsterraPopunderEnabled === true);
   const [adsterraPopunderUrl, setAdsterraPopunderUrl] = useState(
-    siteSettings.adsterraPopunderUrl ?? 'https://abscloud.org/1/5eeac2774631944f269b5872d10bca9a'
+    siteSettings.adsterraPopunderUrl ?? 'https://afders.org/1/1c8f68835861f40feb81b970f049d0c5'
   );
   const [adsterraSocialBarEnabled, setAdsterraSocialBarEnabled] = useState(
     siteSettings.adsterraSocialBarEnabled !== false
   );
   const [adsterraSocialBarUrl, setAdsterraSocialBarUrl] = useState(
-    siteSettings.adsterraSocialBarUrl ?? 'https://bauval.org/14/ee4d2d7e334504e53d699387123c3f5a'
+    siteSettings.adsterraSocialBarUrl ?? 'https://bicea.org/14/bbca7ff0e66489f107dbef7a4d9bf822'
   );
   const [adsterraSmartlinkEnabled, setAdsterraSmartlinkEnabled] = useState(
     siteSettings.adsterraSmartlinkEnabled !== false
   );
   const [adsterraSmartlinkUrl, setAdsterraSmartlinkUrl] = useState(
-    siteSettings.adsterraSmartlinkUrl ?? 'https://araplhn.org/4/135f8fd934759ed5657e3ed9c864c3d6'
+    siteSettings.adsterraSmartlinkUrl ?? 'https://arwf.org/4/053fa96c95ae16054556e993559b5f53'
   );
   const [infolinksEnabled, setInfolinksEnabled] = useState(siteSettings.infolinksEnabled !== false);
   const [infolinksPid, setInfolinksPid] = useState(siteSettings.infolinksPid ?? '3450798');
@@ -241,15 +241,15 @@ export function AdminDashboardView() {
     setAdsterraEnabled(siteSettings.adsterraEnabled !== false);
     setAdsterraPopunderEnabled(siteSettings.adsterraPopunderEnabled === true);
     setAdsterraPopunderUrl(
-      siteSettings.adsterraPopunderUrl ?? 'https://abscloud.org/1/5eeac2774631944f269b5872d10bca9a'
+      siteSettings.adsterraPopunderUrl ?? 'https://afders.org/1/1c8f68835861f40feb81b970f049d0c5'
     );
     setAdsterraSocialBarEnabled(siteSettings.adsterraSocialBarEnabled !== false);
     setAdsterraSocialBarUrl(
-      siteSettings.adsterraSocialBarUrl ?? 'https://bauval.org/14/ee4d2d7e334504e53d699387123c3f5a'
+      siteSettings.adsterraSocialBarUrl ?? 'https://bicea.org/14/bbca7ff0e66489f107dbef7a4d9bf822'
     );
     setAdsterraSmartlinkEnabled(siteSettings.adsterraSmartlinkEnabled !== false);
     setAdsterraSmartlinkUrl(
-      siteSettings.adsterraSmartlinkUrl ?? 'https://araplhn.org/4/135f8fd934759ed5657e3ed9c864c3d6'
+      siteSettings.adsterraSmartlinkUrl ?? 'https://arwf.org/4/053fa96c95ae16054556e993559b5f53'
     );
     setInfolinksEnabled(siteSettings.infolinksEnabled !== false);
     setInfolinksPid(siteSettings.infolinksPid ?? '3450798');
@@ -1936,13 +1936,13 @@ export function AdminDashboardView() {
                       onChange={(e) => setAdsterraSmartlinkEnabled(e.target.checked)}
                       className="rounded border-slate-300 text-emerald-700"
                     />
-                    <span>Smartlink_1 Sponsored Deals (Placement 32917096)</span>
+                    <span>Smartlink / Direct Link (sabmilega.live · 6309106)</span>
                   </label>
                   <input
                     type="url"
                     value={adsterraSmartlinkUrl}
                     onChange={(e) => setAdsterraSmartlinkUrl(e.target.value)}
-                    placeholder="https://araplhn.org/..."
+                    placeholder="https://arwf.org/..."
                     maxLength={600}
                     className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg"
                   />
@@ -1956,18 +1956,18 @@ export function AdminDashboardView() {
                       onChange={(e) => setAdsterraPopunderEnabled(e.target.checked)}
                       className="rounded border-slate-300 text-amber-700"
                     />
-                    <span>Popunder_1 (Placement 32917095) — Recommended OFF</span>
+                    <span>Popunder (sabmilega.live · 6309106) — Optional</span>
                   </label>
                   <input
                     type="url"
                     value={adsterraPopunderUrl}
                     onChange={(e) => setAdsterraPopunderUrl(e.target.value)}
-                    placeholder="https://abscloud.org/..."
+                    placeholder="https://afders.org/..."
                     maxLength={600}
                     className="w-full px-3 py-1.5 text-xs font-mono bg-white border border-amber-300 rounded-lg"
                   />
                   <p className="text-[11px] text-amber-900 leading-relaxed">
-                    Warning: Popunder hijacks clicks (even Admin clicks) and on mobile/iframes can redirect the same tab so pressing Back does not return to SAB MILE GA. Keep unchecked for smooth buyer/admin navigation.
+                    Note: Ad view aur Sign-in/Register par Safe One-Time Sponsored Offer popup automatically ON hai. Popunder tab hi ON karein agar aap har jagah click par popunder bhi chahte hain.
                   </p>
                 </div>
               </div>

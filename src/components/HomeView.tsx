@@ -23,7 +23,7 @@ import { getApkAnchorProps, isSafeApkUrl } from '../lib/apkUtils';
 import { copyTextToClipboard } from '../lib/shareUtils';
 import { PAID_FEATURED_PACKAGES } from '../types/marketplace';
 import { AdCard } from './AdCard';
-import { AdsterraSmartlinkBanner } from './AdsterraManager';
+import { AdsterraBanner468x60, AdsterraNativeBanner, AdsterraSmartlinkBanner } from './AdsterraManager';
 import { CategoryHdLogo } from './BrandLogo';
 import { HeroShowcaseSlider } from './HeroShowcaseSlider';
 import { NewYearSlider } from './NewYearSlider';
@@ -439,6 +439,9 @@ export function HomeView() {
       {/* Sponsored Deals (Adsterra Smartlink_1) */}
       <AdsterraSmartlinkBanner />
 
+      {/* Adsterra Native Banner (sabmilega.live) */}
+      <AdsterraNativeBanner />
+
       {/* Exclusive Paid Featured Ads Panel (Paid Ads Only) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="bg-gradient-to-br from-amber-50/85 via-white to-amber-50/45 border border-amber-300/80 rounded-3xl p-5 sm:p-7 shadow-xs">
@@ -577,6 +580,9 @@ export function HomeView() {
           </div>
         )}
       </section>
+
+      {/* Adsterra 468x60 Display Banner (sabmilega.live) */}
+      <AdsterraBanner468x60 />
 
       {/* Location & Recommended Listings */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">

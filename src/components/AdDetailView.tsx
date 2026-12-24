@@ -31,7 +31,7 @@ import {
 } from '../services/marketplaceService';
 import type { Advertisement, DemoAdvertisement, PaidFeaturedAd, ReportReason } from '../types/marketplace';
 import { AdCard } from './AdCard';
-import { AdOneTimeSponsorPopup } from './AdsterraManager';
+import { AdOneTimeSponsorPopup, AdsterraBanner468x60 } from './AdsterraManager';
 import { ShareAdBar } from './ShareAdBar';
 
 const REPORT_REASONS: ReportReason[] = [
@@ -595,6 +595,9 @@ export function AdDetailView() {
           </div>
         </aside>
       </div>
+
+      {/* Adsterra 468x60 Display Banner (sabmilega.live) */}
+      <AdsterraBanner468x60 />
 
       {/* Similar Ads */}
       {similarAds.length > 0 && (
