@@ -11,6 +11,7 @@ import {
 } from '../data/categorySpecs';
 import type { SortOption } from '../types/marketplace';
 import { AdCard } from './AdCard';
+import { AdsterraBanner320x50 } from './AdsterraManager';
 import { CategoryHdLogo } from './BrandLogo';
 
 export function BrowseView() {
@@ -423,6 +424,7 @@ export function BrowseView() {
               </button>
             </div>
           )}
+          <AdsterraBanner320x50 compact />
         </div>
       </div>
     </div>

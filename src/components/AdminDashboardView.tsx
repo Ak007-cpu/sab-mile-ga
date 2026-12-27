@@ -183,7 +183,7 @@ export function AdminDashboardView() {
   const [partnerUploading, setPartnerUploading] = useState(false);
   const [partnerSubmitting, setPartnerSubmitting] = useState(false);
 
-  // Adsterra & Infolinks Monetization Settings
+  // Adsterra Monetization Settings
   const [adsterraEnabled, setAdsterraEnabled] = useState(siteSettings.adsterraEnabled !== false);
   const [adsterraPopunderEnabled, setAdsterraPopunderEnabled] = useState(siteSettings.adsterraPopunderEnabled === true);
   const [adsterraPopunderUrl, setAdsterraPopunderUrl] = useState(
@@ -201,9 +201,6 @@ export function AdminDashboardView() {
   const [adsterraSmartlinkUrl, setAdsterraSmartlinkUrl] = useState(
     siteSettings.adsterraSmartlinkUrl ?? 'https://arwf.org/4/053fa96c95ae16054556e993559b5f53'
   );
-  const [infolinksEnabled, setInfolinksEnabled] = useState(siteSettings.infolinksEnabled !== false);
-  const [infolinksPid, setInfolinksPid] = useState(siteSettings.infolinksPid ?? '3450798');
-  const [infolinksWsid, setInfolinksWsid] = useState(siteSettings.infolinksWsid ?? '0');
   const [savingAdsterra, setSavingAdsterra] = useState(false);
 
   // Google Analytics (GA4) Settings
@@ -251,9 +248,6 @@ export function AdminDashboardView() {
     setAdsterraSmartlinkUrl(
       siteSettings.adsterraSmartlinkUrl ?? 'https://arwf.org/4/053fa96c95ae16054556e993559b5f53'
     );
-    setInfolinksEnabled(siteSettings.infolinksEnabled !== false);
-    setInfolinksPid(siteSettings.infolinksPid ?? '3450798');
-    setInfolinksWsid(siteSettings.infolinksWsid ?? '0');
     setGaEnabled(siteSettings.gaEnabled === true);
     setGaMeasurementId(siteSettings.gaMeasurementId || '');
     setApkEnabled(Boolean(siteSettings.apkEnabled));
@@ -773,8 +767,6 @@ export function AdminDashboardView() {
     const popUrl = adsterraPopunderUrl.trim().slice(0, 600);
     const barUrl = adsterraSocialBarUrl.trim().slice(0, 600);
     const smartUrl = adsterraSmartlinkUrl.trim().slice(0, 600);
-    const cleanPid = infolinksPid.trim().slice(0, 20);
-    const cleanWsid = infolinksWsid.trim().slice(0, 10) || '0';
 
     for (const [label, val] of [
       ['Popunder URL', popUrl],
@@ -785,15 +777,6 @@ export function AdminDashboardView() {
         notify(`${label} must start with https://`, 'error');
         return;
       }
-    }
-
-    if (cleanPid && !/^[0-9]+$/.test(cleanPid)) {
-      notify('Infolinks Publisher ID must contain digits only.', 'error');
-      return;
-    }
-    if (cleanWsid && !/^[0-9]+$/.test(cleanWsid)) {
-      notify('Infolinks Website ID must contain digits only.', 'error');
-      return;
     }
 
     setSavingAdsterra(true);
@@ -808,9 +791,6 @@ export function AdminDashboardView() {
         adsterraSocialBarUrl: barUrl,
         adsterraSmartlinkEnabled,
         adsterraSmartlinkUrl: smartUrl,
-        infolinksEnabled,
-        infolinksPid: cleanPid,
-        infolinksWsid: cleanWsid,
       });
       await logActivity(
         firebaseUser.uid,
@@ -818,9 +798,9 @@ export function AdminDashboardView() {
         'ad_networks_updated',
         'settings',
         'site',
-        `Updated ads (Adsterra=${adsterraEnabled}, Popunder=${adsterraPopunderEnabled}, SocialBar=${adsterraSocialBarEnabled}, Smartlink=${adsterraSmartlinkEnabled}, Infolinks=${infolinksEnabled})`
+        `Updated ads (Adsterra=${adsterraEnabled}, Popunder=${adsterraPopunderEnabled}, SocialBar=${adsterraSocialBarEnabled}, Smartlink=${adsterraSmartlinkEnabled})`
       );
-      notify('Adsterra & Infolinks settings saved!', 'success');
+      notify('Adsterra settings saved!', 'success');
     } catch {
       notify('Could not save ad network settings.', 'error');
     } finally {
@@ -1891,7 +1871,7 @@ export function AdminDashboardView() {
 
             <form onSubmit={handleSaveAdsterraSettings} className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">Adsterra &amp; Infolinks Monetization</h2>
+                <h2 className="text-sm font-bold text-slate-900">Adsterra Monetization</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Ads only load on public browse/home pages — never on <span className="font-mono">/admin</span>, post-ad, dashboard, or messages. Shortcut to open Admin anytime: <span className="font-semibold text-slate-800">Alt + A</span> (or open <span className="font-mono">/admin</span> directly).
                 </p>
@@ -1972,55 +1952,12 @@ export function AdminDashboardView() {
                 </div>
               </div>
 
-              {/* Infolinks Controls */}
-              <div className="space-y-3 border-t border-slate-200 pt-4">
-                <label className="flex items-center gap-2.5 p-3 rounded-xl bg-sky-50/80 border border-sky-200 text-xs font-bold text-sky-950 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={infolinksEnabled}
-                    onChange={(e) => setInfolinksEnabled(e.target.checked)}
-                    className="rounded border-slate-300 text-sky-700"
-                  />
-                  <span>Enable Infolinks Ads (InText &amp; InFold)</span>
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Infolinks PID
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={infolinksPid}
-                      onChange={(e) => setInfolinksPid(e.target.value.replace(/[^0-9]/g, ''))}
-                      placeholder="3450798"
-                      maxLength={20}
-                      className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Infolinks WSID
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={infolinksWsid}
-                      onChange={(e) => setInfolinksWsid(e.target.value.replace(/[^0-9]/g, ''))}
-                      placeholder="0"
-                      maxLength={10}
-                      className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg tabular-nums"
-                    />
-                  </div>
-                </div>
-              </div>
-
               <button
                 type="submit"
                 disabled={savingAdsterra}
                 className="px-5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-60"
               >
-                {savingAdsterra ? 'Saving...' : 'Save Adsterra & Infolinks Settings'}
+                {savingAdsterra ? 'Saving...' : 'Save Adsterra Settings'}
               </button>
             </form>
 

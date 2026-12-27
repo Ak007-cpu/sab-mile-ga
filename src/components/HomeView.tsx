@@ -23,7 +23,12 @@ import { getApkAnchorProps, isSafeApkUrl } from '../lib/apkUtils';
 import { copyTextToClipboard } from '../lib/shareUtils';
 import { PAID_FEATURED_PACKAGES } from '../types/marketplace';
 import { AdCard } from './AdCard';
-import { AdsterraBanner468x60, AdsterraNativeBanner, AdsterraSmartlinkBanner } from './AdsterraManager';
+import {
+  AdsterraBanner320x50,
+  AdsterraBanner468x60,
+  AdsterraNativeBanner,
+  AdsterraSmartlinkBanner,
+} from './AdsterraManager';
 import { CategoryHdLogo } from './BrandLogo';
 import { HeroShowcaseSlider } from './HeroShowcaseSlider';
 import { NewYearSlider } from './NewYearSlider';
@@ -616,6 +621,9 @@ export function HomeView() {
           ))}
         </div>
       </section>
+
+      {/* Adsterra 320x50 Mobile/Display Banner (sabmilega.live) */}
+      <AdsterraBanner320x50 />
 
       {/* Android App APK Download Banner (Controlled by Admin) */}
       {siteSettings.apkEnabled &&

@@ -25,7 +25,6 @@ export function isValidNumericId(raw?: string): string | null {
 }
 
 const AD_SAFE_PASSIVE_VIEWS = new Set(['home', 'browse', 'ad-detail']);
-const INFOLINKS_SCRIPT_URL = 'https://resources.infolinks.com/js/infolinks_main.js';
 
 function isAdBypassRoute(): boolean {
   if (typeof window === 'undefined') return true;
@@ -36,7 +35,7 @@ function isAdBypassRoute(): boolean {
 
 export function hasLoadedThirdPartyAdScripts(): boolean {
   if (typeof document === 'undefined') return false;
-  return Boolean(document.querySelector('script[data-adsterra-slot], script[data-infolinks-script]'));
+  return Boolean(document.querySelector('script[data-adsterra-slot]'));
 }
 
 export function AdsterraManager() {
@@ -56,12 +55,6 @@ export function AdsterraManager() {
     adsterraMasterEnabled && siteSettings.adsterraSocialBarEnabled !== false
       ? isValidAdsterraHttpsUrl(siteSettings.adsterraSocialBarUrl)
       : null;
-
-  const infolinksPid =
-    canLoadAnyAds && siteSettings.infolinksEnabled !== false
-      ? isValidNumericId(siteSettings.infolinksPid || '3450798')
-      : null;
-  const infolinksWsid = isValidNumericId(siteSettings.infolinksWsid || '0') || '0';
 
   useEffect(() => {
     const manageAdsterraScript = (slot: 'popunder' | 'socialbar', url: string | null) => {
@@ -92,30 +85,12 @@ export function AdsterraManager() {
     manageAdsterraScript('popunder', popunderUrl);
     manageAdsterraScript('socialbar', socialBarUrl);
 
-    // Manage Infolinks script safely using numeric globals only
-    const existingInfolinks = document.querySelector<HTMLScriptElement>('script[data-infolinks-script="true"]');
-    if (!infolinksPid) {
-      if (existingInfolinks) existingInfolinks.remove();
-    } else if (!existingInfolinks) {
-      const win = window as unknown as Record<string, unknown>;
-      win.infolinks_pid = Number(infolinksPid);
-      win.infolinks_wsid = Number(infolinksWsid);
-      const script = document.createElement('script');
-      script.src = INFOLINKS_SCRIPT_URL;
-      script.async = true;
-      script.type = 'text/javascript';
-      script.setAttribute('data-infolinks-script', 'true');
-      document.body.appendChild(script);
-    }
-
     return () => {
       if (!canLoadAnyAds) {
-        document
-          .querySelectorAll('script[data-adsterra-slot], script[data-infolinks-script]')
-          .forEach((el) => el.remove());
+        document.querySelectorAll('script[data-adsterra-slot]').forEach((el) => el.remove());
       }
     };
-  }, [canLoadAnyAds, popunderUrl, socialBarUrl, infolinksPid, infolinksWsid]);
+  }, [canLoadAnyAds, popunderUrl, socialBarUrl]);
 
   return null;
 }
@@ -452,3 +427,67 @@ export function AdsterraBanner468x60() {
     </section>
   );
 }
+
+const ADSTERRA_BANNER_320X50_SRC = 'https://bicea.org/22/4f280ad27e8536001637c248de4bb84e';
+const ADSTERRA_BANNER_320X50_KEY = '4f280ad27e8536001637c248de4bb84e';
+
+const ADSTERRA_BANNER_320X50_SRCDOC = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: transparent; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<script type="text/javascript">
+  atOptions = {
+    'key' : '${ADSTERRA_BANNER_320X50_KEY}',
+    'format' : 'iframe',
+    'height' : 50,
+    'width' : 320,
+    'params' : {}
+  };
+</script>
+<script type="text/javascript" data-cfasync="false" src="${ADSTERRA_BANNER_320X50_SRC}"></script>
+</body>
+</html>`;
+
+export function AdsterraBanner320x50({ compact = false }: { compact?: boolean }) {
+  const { siteSettings, view } = useApp();
+  const enabled =
+    view !== 'admin' &&
+    !isAdBypassRoute() &&
+    AD_SAFE_PASSIVE_VIEWS.has(view) &&
+    siteSettings.adsterraEnabled !== false;
+
+  if (!enabled) return null;
+
+  const card = (
+    <div className="bg-white border border-slate-200 rounded-2xl p-2.5 flex flex-col items-center justify-center overflow-hidden">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1 self-start">
+        Sponsored
+      </p>
+      <div className="w-full overflow-x-auto flex justify-center">
+        <iframe
+          title="Sponsored banner 320x50"
+          srcDoc={ADSTERRA_BANNER_320X50_SRCDOC}
+          width={320}
+          height={50}
+          scrolling="no"
+          frameBorder={0}
+          className="w-[320px] h-[50px] shrink-0 border-0"
+        />
+      </div>
+    </div>
+  );
+
+  if (compact) return card;
+
+  return (
+    <section className="max-w-7xl mx-auto px-4 sm:px-6" aria-label="Sponsored mobile banner">
+      {card}
+    </section>
+  );
+}
+

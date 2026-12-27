@@ -145,9 +145,6 @@ const DEFAULT_SITE_SETTINGS: WebsiteSettings = {
   adsterraSocialBarUrl: 'https://bicea.org/14/bbca7ff0e66489f107dbef7a4d9bf822',
   adsterraSmartlinkEnabled: true,
   adsterraSmartlinkUrl: 'https://arwf.org/4/053fa96c95ae16054556e993559b5f53',
-  infolinksEnabled: true,
-  infolinksPid: '3450798',
-  infolinksWsid: '0',
   gaEnabled: false,
   gaMeasurementId: '',
 };
@@ -465,11 +462,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       opts?: { ad?: Advertisement; adId?: string; chatId?: string; categoryId?: string }
     ) => {
       // Entering Admin from a page with loaded third-party ad scripts does a clean reload
-      // so Popunder/Infolinks listeners are completely purged from memory.
+      // so Popunder listeners are completely purged from memory.
       if (nextView === 'admin') {
         const hasAdScripts =
           typeof document !== 'undefined' &&
-          Boolean(document.querySelector('script[data-adsterra-slot], script[data-infolinks-script]'));
+          Boolean(document.querySelector('script[data-adsterra-slot]'));
         if (hasAdScripts) {
           window.location.assign('/admin');
           return;

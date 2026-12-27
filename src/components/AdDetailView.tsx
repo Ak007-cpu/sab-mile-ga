@@ -31,7 +31,7 @@ import {
 } from '../services/marketplaceService';
 import type { Advertisement, DemoAdvertisement, PaidFeaturedAd, ReportReason } from '../types/marketplace';
 import { AdCard } from './AdCard';
-import { AdOneTimeSponsorPopup, AdsterraBanner468x60 } from './AdsterraManager';
+import { AdOneTimeSponsorPopup, AdsterraBanner320x50, AdsterraBanner468x60 } from './AdsterraManager';
 import { ShareAdBar } from './ShareAdBar';
 
 const REPORT_REASONS: ReportReason[] = [
@@ -583,6 +583,8 @@ export function AdDetailView() {
           </div>
 
           <ShareAdBar ad={ad} />
+
+          <AdsterraBanner320x50 compact />
 
           <div className="bg-slate-100 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 space-y-1.5">
             <div className="flex items-center gap-1.5 font-semibold text-slate-800">
