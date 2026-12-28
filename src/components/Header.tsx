@@ -4,7 +4,7 @@ import { useApp } from '../contexts/AppContext';
 import { BrandLogo } from './BrandLogo';
 
 export function Header() {
-  const { lang, t, view, firebaseUser, navigate, openAuthModal } = useApp();
+  const { lang, t, view, firebaseUser, isAdmin, navigate, openAuthModal } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleNavClick = (
@@ -72,18 +72,20 @@ export function Header() {
           <button type="button" onClick={() => handleNavClick('messages')} className={linkClass(view === 'messages')}>
             {t('navMessages')}
           </button>
-          <button
-            type="button"
-            data-no-ads="true"
-            title="Admin Portal (Keyboard Shortcut: Alt + A)"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleNavClick('admin');
-            }}
-            className={linkClass(view === 'admin')}
-          >
-            {t('navAdmin')}
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              data-no-ads="true"
+              title="Admin Portal (Keyboard Shortcut: Alt + A)"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleNavClick('admin');
+              }}
+              className={linkClass(view === 'admin')}
+            >
+              {t('navAdmin')}
+            </button>
+          )}
         </nav>
 
         {/* Zone 3: Single Primary Action */}
@@ -166,18 +168,20 @@ export function Header() {
           >
             {t('navMessages')}
           </button>
-          <button
-            type="button"
-            data-no-ads="true"
-            title="Admin Portal (Keyboard Shortcut: Alt + A)"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleNavClick('admin');
-            }}
-            className="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            {t('navAdmin')}
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              data-no-ads="true"
+              title="Admin Portal (Keyboard Shortcut: Alt + A)"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleNavClick('admin');
+              }}
+              className="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              {t('navAdmin')}
+            </button>
+          )}
         </div>
       )}
     </header>

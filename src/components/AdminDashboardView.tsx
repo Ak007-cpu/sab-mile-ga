@@ -88,7 +88,6 @@ import {
   subscribeVisitorStatsAdmin,
 } from '../services/marketplaceService';
 import {
-  BOOTSTRAP_ADMIN_EMAIL,
   FIELD_LIMITS,
   type ActivityLog,
   type AdminRole,
@@ -474,7 +473,7 @@ export function AdminDashboardView() {
                   does not have an administrator role in Firestore.
                 </p>
                 <p className="pt-1 text-rose-700">
-                  Authorized admin account: {BOOTSTRAP_ADMIN_EMAIL} (or UID added to /admins collection).
+                  Please sign in with an authorized administrator account.
                 </p>
               </div>
               <button

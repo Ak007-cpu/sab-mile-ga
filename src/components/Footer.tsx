@@ -6,7 +6,7 @@ import { isValidAdsterraHttpsUrl } from './AdsterraManager';
 import { BrandLogo } from './BrandLogo';
 
 export function Footer() {
-  const { lang, t, categories, siteSettings, setFilters, setSelectedCity, navigate } = useApp();
+  const { lang, t, categories, siteSettings, isAdmin, setFilters, setSelectedCity, navigate } = useApp();
 
   const popularSearches: Array<{
     label: string;
@@ -92,20 +92,22 @@ export function Footer() {
                   {t('footerTerms')}
                 </button>
               </li>
-              <li>
-                <button
-                  type="button"
-                  data-no-ads="true"
-                  title="Admin Portal (Shortcut: Alt + A)"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    navigate('admin');
-                  }}
-                  className="hover:text-emerald-800 hover:underline"
-                >
-                  {t('adminPortal')}
-                </button>
-              </li>
+              {isAdmin && (
+                <li>
+                  <button
+                    type="button"
+                    data-no-ads="true"
+                    title="Admin Portal (Shortcut: Alt + A)"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate('admin');
+                    }}
+                    className="hover:text-emerald-800 hover:underline"
+                  >
+                    {t('adminPortal')}
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
 
