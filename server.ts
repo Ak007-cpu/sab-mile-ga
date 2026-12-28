@@ -1675,15 +1675,47 @@ Live Property Listings on SAB MILE GA (use for grounding when relevant):
 ${listingLines}`;
 }
 
-function resolveFreeLlmApiConfig(): { endpoint: string; apiKey: string; model: string } | null {
-  const apiKey = (process.env.FREELLMAPI_API_KEY || '').trim();
-  const rawBase = (process.env.FREELLMAPI_BASE_URL || '').trim().replace(/\/+$/, '');
-  if (!apiKey || apiKey === 'MY_FREELLMAPI_KEY' || !rawBase || rawBase === 'MY_FREELLMAPI_BASE_URL') {
-    return null;
+function stripWrappingQuotes(raw: string): string {
+  const trimmed = raw.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
   }
+  return trimmed;
+}
+
+function resolveFreeLlmApiConfig(): {
+  config: { endpoint: string; apiKey: string; model: string } | null;
+  issue: string | null;
+} {
+  const apiKey = stripWrappingQuotes(process.env.FREELLMAPI_API_KEY || '');
+  const rawInput = stripWrappingQuotes(process.env.FREELLMAPI_BASE_URL || '');
+  const hasKey = Boolean(apiKey && apiKey !== 'MY_FREELLMAPI_KEY');
+  const hasBase = Boolean(rawInput && rawInput !== 'MY_FREELLMAPI_BASE_URL');
+
+  if (!hasKey && !hasBase) {
+    return { config: null, issue: null };
+  }
+  if (!hasBase) {
+    return { config: null, issue: 'FREELLMAPI_BASE_URL is missing on the server.' };
+  }
+  if (!hasKey) {
+    return { config: null, issue: 'FREELLMAPI_API_KEY is missing on the server.' };
+  }
+
+  let candidateBase = rawInput.replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(candidateBase) && /^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(candidateBase)) {
+    candidateBase = `https://${candidateBase}`;
+  }
+
   try {
-    const parsed = new URL(rawBase);
-    if (parsed.protocol !== 'https:') return null;
+    const parsed = new URL(candidateBase);
+    if (parsed.protocol !== 'https:') {
+      return { config: null, issue: 'FREELLMAPI_BASE_URL must start with https://.' };
+    }
     const host = parsed.hostname.toLowerCase();
     if (
       host === 'localhost' ||
@@ -1696,15 +1728,16 @@ function resolveFreeLlmApiConfig(): { endpoint: string; apiKey: string; model: s
       host.startsWith('169.254.') ||
       /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
     ) {
-      return null;
+      return { config: null, issue: 'FREELLMAPI_BASE_URL must point to a public https:// server.' };
     }
-    const cleanPath = parsed.pathname.replace(/\/+$/, '');
+    let cleanPath = parsed.pathname.replace(/\/+$/, '');
+    cleanPath = cleanPath.replace(/\/chat\/completions$/i, '');
     const apiBasePath = cleanPath.endsWith('/v1') ? cleanPath : `${cleanPath}/v1`;
     const endpoint = `${parsed.origin}${apiBasePath}/chat/completions`;
-    const model = (process.env.FREELLMAPI_MODEL || 'auto').trim() || 'auto';
-    return { endpoint, apiKey, model };
+    const model = stripWrappingQuotes(process.env.FREELLMAPI_MODEL || 'auto') || 'auto';
+    return { config: { endpoint, apiKey, model }, issue: null };
   } catch {
-    return null;
+    return { config: null, issue: 'FREELLMAPI_BASE_URL is not a valid URL.' };
   }
 }
 
@@ -1793,12 +1826,13 @@ app.post('/api/property-chat', async (req, res) => {
     return;
   }
 
-  const freeLlmCfg = resolveFreeLlmApiConfig();
+  const { config: freeLlmCfg, issue: freeLlmIssue } = resolveFreeLlmApiConfig();
   const ai = getGeminiClient();
   if (!freeLlmCfg && !ai) {
     res.status(503).json({
       error:
-        'AI Property Assistant is not configured yet. Please set GEMINI_API_KEY (or FREELLMAPI_BASE_URL + FREELLMAPI_API_KEY) on the server.',
+        freeLlmIssue ||
+        'AI Property Assistant is not configured yet. Please set FREELLMAPI_BASE_URL + FREELLMAPI_API_KEY (or GEMINI_API_KEY) on the server.',
     });
     return;
   }
