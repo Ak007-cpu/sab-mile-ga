@@ -1170,9 +1170,9 @@ function injectPropertyBotMetaTags(html: string, origin: string): string {
   const icon512 = `${safeOrigin}/assets/property-bot-512.png`;
   const appleIcon = `${safeOrigin}/assets/property-bot-apple-touch-icon.png`;
   const pageUrl = `${safeOrigin}/property-bot`;
-  const title = 'Property Rate Bot — SAB MILE GA';
+  const title = 'Property Agent — SAB MILE GA';
   const description =
-    'Ask Pakistan property, plot, house, flat, rent, and sq ft / gaz / marla rates with the SAB MILE GA AI Property Rate Bot.';
+    'Ask Pakistan property, plot, house, flat, rent, and sq ft / gaz / marla rates with SAB MILE GA Property Agent.';
 
   return html
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`)
@@ -1233,18 +1233,19 @@ function injectPropertyBotMetaTags(html: string, origin: string): string {
 app.get('/property-bot.webmanifest', (req, res) => {
   const origin = resolvePublicOrigin(req).replace(/\/+$/, '');
   res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     id: '/property-bot',
-    name: 'Property Rate Bot — SAB MILE GA',
-    short_name: 'PropBot',
+    name: 'Property Agent — SAB MILE GA',
+    short_name: 'Property Agent',
     description:
       'Instant Pakistan property, plot, house, flat, rent, and sq ft / gaz / marla rates powered by SAB MILE GA.',
     start_url: '/property-bot',
     scope: '/property-bot',
     display: 'standalone',
     orientation: 'portrait',
-    background_color: '#064e3b',
+    background_color: '#ffffff',
     theme_color: '#064e3b',
     categories: ['business', 'finance', 'lifestyle'],
     icons: [
@@ -1280,6 +1281,7 @@ app.get('/property-bot-sw.js', (_req, res) => {
     .status(200)
     .set({
       'Content-Type': 'application/javascript; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
       'Cache-Control': 'no-store',
       'Service-Worker-Allowed': '/property-bot',
     })

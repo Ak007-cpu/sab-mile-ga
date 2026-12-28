@@ -215,8 +215,8 @@ function createWelcomeMessage(language: 'en' | 'ur'): ChatMessage {
     role: 'assistant',
     text:
       language === 'ur'
-        ? 'السلام علیکم! میں SAB MILE GA کا پراپرٹی ریٹ روبوٹ ہوں۔ آپ پاکستان کے کسی بھی علاقے (مثلاً اسکیم 33، گلشن، جوہر، ڈی ایچ اے، بحریہ ٹاؤن، لاہور یا اسلام آباد) کے پلاٹ، گھر، فلیٹ، کرایہ یا اسکوائر فٹ / گز / مرلہ کے بارے میں پوچھ سکتے ہیں۔'
-        : 'Assalam-o-Alaikum! Main SAB MILE GA ka Property Rate Robot hoon. Scheme 33, Gulshan, Johar, DHA, Bahria Town, Lahore ya Islamabad mein kisi bhi plot, ghar, flat, kiraye ya sq ft / gaz / marla ka rate poochhein!',
+        ? 'السلام علیکم! میں SAB MILE GA کا پراپرٹی ایجنٹ ہوں۔ آپ پاکستان کے کسی بھی علاقے (مثلاً اسکیم 33، گلشن، جوہر، ڈی ایچ اے، بحریہ ٹاؤن، لاہور یا اسلام آباد) کے پلاٹ، گھر، فلیٹ، کرایہ یا اسکوائر فٹ / گز / مرلہ کے بارے میں پوچھ سکتے ہیں۔'
+        : 'Assalam-o-Alaikum! Main SAB MILE GA ka Property Agent hoon. Scheme 33, Gulshan, Johar, DHA, Bahria Town, Lahore ya Islamabad mein kisi bhi plot, ghar, flat, kiraye ya sq ft / gaz / marla ka rate poochhein!',
   };
 }
 
@@ -482,11 +482,11 @@ export function PropertyRateChatbot({ mode = 'widget' }: { mode?: 'widget' | 'fu
               <div className="flex items-center gap-3">
                 <img
                   src="/assets/property-bot-192.png"
-                  alt="Property Rate Bot"
-                  className="h-12 w-12 rounded-2xl border border-emerald-100 shadow-sm"
+                  alt="Property Agent"
+                  className="h-12 w-12 rounded-2xl border border-emerald-100 shadow-sm bg-white object-contain p-0.5"
                 />
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">Install Property Bot App</h3>
+                  <h3 className="text-sm font-bold text-slate-900">Install Property Agent</h3>
                   <p className="text-xs text-slate-500">Add to your phone home screen</p>
                 </div>
               </div>
@@ -559,7 +559,7 @@ export function PropertyRateChatbot({ mode = 'widget' }: { mode?: 'widget' | 'fu
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <h2 className="truncate text-[15px] font-bold tracking-tight">
-                    {isUrdu ? 'پراپرٹی ریٹ روبوٹ' : 'Property Rate Bot'}
+                    {isUrdu ? 'پراپرٹی ایجنٹ' : 'Property Agent'}
                   </h2>
                   <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
                 </div>
@@ -860,7 +860,7 @@ export function PropertyRateChatbot({ mode = 'widget' }: { mode?: 'widget' | 'fu
             <div className="hidden sm:flex flex-col items-end rounded-2xl bg-slate-900/95 text-white px-3.5 py-2 shadow-xl border border-emerald-400/30 transition group-hover:bg-emerald-950">
               <span className="flex items-center gap-1 text-xs font-bold whitespace-nowrap">
                 <Sparkles className="h-3 w-3 text-amber-300" />
-                {isUrdu ? 'پراپرٹی ریٹ پوچھیں' : 'Property Rate Bot'}
+                {isUrdu ? 'پراپرٹی ایجنٹ' : 'Property Agent'}
               </span>
               <span className="text-[10.5px] text-emerald-200 whitespace-nowrap">
                 {isUrdu ? 'پلاٹ • گھر • فلیٹ' : 'Ask plot, flat & rent rates'}
