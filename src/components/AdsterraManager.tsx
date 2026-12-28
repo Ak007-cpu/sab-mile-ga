@@ -24,7 +24,7 @@ export function isValidNumericId(raw?: string): string | null {
   return trimmed;
 }
 
-const AD_SAFE_PASSIVE_VIEWS = new Set(['home', 'browse', 'ad-detail', 'games', 'software']);
+const AD_SAFE_PASSIVE_VIEWS = new Set(['home', 'browse', 'ad-detail', 'games', 'software', 'property-bot']);
 
 function isAdBypassRoute(): boolean {
   if (typeof window === 'undefined') return true;

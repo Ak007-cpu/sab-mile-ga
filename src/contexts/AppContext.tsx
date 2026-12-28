@@ -168,6 +168,7 @@ function parseInitialRoute(): { view: PageView; adId: string | null; categoryId:
   }
   if (path.startsWith('/games')) return { view: 'games', adId: null, categoryId: '', keyword: '' };
   if (path.startsWith('/software')) return { view: 'software', adId: null, categoryId: '', keyword: '' };
+  if (path.startsWith('/property-bot')) return { view: 'property-bot', adId: null, categoryId: '', keyword: '' };
   if (path.startsWith('/about')) return { view: 'about', adId: null, categoryId: '', keyword: '' };
   if (path.startsWith('/contact')) return { view: 'contact', adId: null, categoryId: '', keyword: '' };
   if (path.startsWith('/privacy')) return { view: 'privacy', adId: null, categoryId: '', keyword: '' };
@@ -503,6 +504,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       else if (nextView === 'admin') targetUrl = '/admin';
       else if (nextView === 'games') targetUrl = '/games';
       else if (nextView === 'software') targetUrl = '/software';
+      else if (nextView === 'property-bot') targetUrl = '/property-bot';
       else if (nextView === 'about') targetUrl = '/about';
       else if (nextView === 'contact') targetUrl = '/contact';
       else if (nextView === 'privacy') targetUrl = '/privacy';

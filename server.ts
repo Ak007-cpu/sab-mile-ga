@@ -1165,6 +1165,127 @@ app.get('/manifest.webmanifest', async (req, res) => {
   });
 });
 
+function injectPropertyBotMetaTags(html: string, origin: string): string {
+  const safeOrigin = escapeXml(origin.replace(/\/+$/, ''));
+  const icon512 = `${safeOrigin}/assets/property-bot-512.png`;
+  const appleIcon = `${safeOrigin}/assets/property-bot-apple-touch-icon.png`;
+  const pageUrl = `${safeOrigin}/property-bot`;
+  const title = 'Property Rate Bot — SAB MILE GA';
+  const description =
+    'Ask Pakistan property, plot, house, flat, rent, and sq ft / gaz / marla rates with the SAB MILE GA AI Property Rate Bot.';
+
+  return html
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`)
+    .replace(
+      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="description" content="${description}" />`
+    )
+    .replace(
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+      `<link rel="canonical" href="${pageUrl}" />`
+    )
+    .replace(
+      /<link\s+rel="manifest"\s+href="[^"]*"\s*\/?>/i,
+      `<link rel="manifest" href="/property-bot.webmanifest" />`
+    )
+    .replace(
+      /<link\s+rel="icon"[^>]*\/?>/i,
+      `<link rel="icon" type="image/png" href="${icon512}" />`
+    )
+    .replace(
+      /<link\s+rel="apple-touch-icon"[^>]*\/?>/i,
+      `<link rel="apple-touch-icon" sizes="180x180" href="${appleIcon}" />`
+    )
+    .replace(
+      /<meta\s+name="theme-color"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="theme-color" content="#064e3b" />`
+    )
+    .replace(
+      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:url" content="${pageUrl}" />`
+    )
+    .replace(
+      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:title" content="${title}" />`
+    )
+    .replace(
+      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:description" content="${description}" />`
+    )
+    .replace(
+      /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:image" content="${icon512}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:title" content="${title}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:description" content="${description}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:image" content="${icon512}" />`
+    );
+}
+
+app.get('/property-bot.webmanifest', (req, res) => {
+  const origin = resolvePublicOrigin(req).replace(/\/+$/, '');
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    id: '/property-bot',
+    name: 'Property Rate Bot — SAB MILE GA',
+    short_name: 'PropBot',
+    description:
+      'Instant Pakistan property, plot, house, flat, rent, and sq ft / gaz / marla rates powered by SAB MILE GA.',
+    start_url: '/property-bot',
+    scope: '/property-bot',
+    display: 'standalone',
+    orientation: 'portrait',
+    background_color: '#064e3b',
+    theme_color: '#064e3b',
+    categories: ['business', 'finance', 'lifestyle'],
+    icons: [
+      {
+        src: `${origin}/assets/property-bot-192.png`,
+        sizes: '192x192',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: `${origin}/assets/property-bot-512.png`,
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: `${origin}/assets/property-bot-maskable-512.png`,
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
+    ],
+  });
+});
+
+app.get('/property-bot-sw.js', (_req, res) => {
+  const filePath = path.resolve(rootDir, 'public', 'property-bot-sw.js');
+  if (!fs.existsSync(filePath)) {
+    res.status(404).send('Service worker not found');
+    return;
+  }
+  res
+    .status(200)
+    .set({
+      'Content-Type': 'application/javascript; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Service-Worker-Allowed': '/property-bot',
+    })
+    .sendFile(filePath);
+});
+
 let cachedSitemapXml: { xml: string; fetchedAt: number } | null = null;
 const STATIC_SITEMAP_CATEGORIES = [
   'mobiles-tablets',
@@ -1272,6 +1393,7 @@ app.get('/sitemap.xml', async (_req, res) => {
     { loc: `${origin}/browse`, changefreq: 'hourly', priority: '0.9' },
     { loc: `${origin}/games`, changefreq: 'daily', priority: '0.9' },
     { loc: `${origin}/software`, changefreq: 'daily', priority: '0.9' },
+    { loc: `${origin}/property-bot`, changefreq: 'weekly', priority: '0.8' },
     ...STATIC_SITEMAP_CATEGORIES.map((cat) => ({
       loc: `${origin}/category/${cat}`,
       changefreq: 'daily',
@@ -1956,6 +2078,18 @@ async function startServer() {
       }
     });
 
+    app.get(['/property-bot', '/property-bot/'], async (req, res, next) => {
+      try {
+        const rawHtml = fs.readFileSync(path.resolve(rootDir, 'index.html'), 'utf8');
+        const origin = resolvePublicOrigin(req);
+        const withBotMeta = injectPropertyBotMetaTags(rawHtml, origin);
+        const transformed = await vite.transformIndexHtml(req.originalUrl, withBotMeta);
+        res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(transformed);
+      } catch {
+        next();
+      }
+    });
+
     app.get('/ad/:adId', async (req, res, next) => {
       try {
         const adId = req.params.adId || '';
@@ -2001,6 +2135,12 @@ async function startServer() {
         // fall through to static html
       }
       res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(withIcon);
+    });
+    app.get(['/property-bot', '/property-bot/'], (req, res) => {
+      const baseHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+      const origin = resolvePublicOrigin(req);
+      const withBotMeta = injectPropertyBotMetaTags(baseHtml, origin);
+      res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(withBotMeta);
     });
     app.get('*', async (req, res) => {
       const baseHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');

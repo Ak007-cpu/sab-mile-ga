@@ -10,9 +10,22 @@ import {
   Home,
   Lock,
   ExternalLink,
+  Download,
+  Smartphone,
+  ArrowLeft,
+  Globe,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { PropertyBotOneTimeSponsorPopup, isValidAdsterraHttpsUrl } from './AdsterraManager';
+import {
+  AdsterraBanner320x50,
+  PropertyBotOneTimeSponsorPopup,
+  isValidAdsterraHttpsUrl,
+} from './AdsterraManager';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 const BOT_AD_UNLOCKED_KEY = 'smg_property_bot_ad_unlocked';
 
@@ -207,9 +220,10 @@ function createWelcomeMessage(language: 'en' | 'ur'): ChatMessage {
   };
 }
 
-export function PropertyRateChatbot() {
-  const { view, lang, navigate, siteSettings } = useApp();
-  const [isOpen, setIsOpen] = useState(false);
+export function PropertyRateChatbot({ mode = 'widget' }: { mode?: 'widget' | 'fullscreen' }) {
+  const isFullScreen = mode === 'fullscreen';
+  const { view, lang, setLang, navigate, siteSettings } = useApp();
+  const [isOpen, setIsOpen] = useState(isFullScreen);
   const [messages, setMessages] = useState<ChatMessage[]>(() => [createWelcomeMessage(lang)]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -218,6 +232,10 @@ export function PropertyRateChatbot() {
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastFailedText, setLastFailedText] = useState<string | null>(null);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandaloneInstalled, setIsStandaloneInstalled] = useState(false);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const unlockTimerRef = useRef<number | null>(null);
@@ -232,17 +250,48 @@ export function PropertyRateChatbot() {
   }, [lang]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isFullScreen && !isOpen) return;
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading, isUnlocking, pendingQuestion, isOpen]);
+  }, [messages, isLoading, isUnlocking, pendingQuestion, isOpen, isFullScreen]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isFullScreen && !isOpen) return;
     const timer = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [isOpen]);
+  }, [isOpen, isFullScreen]);
+
+  useEffect(() => {
+    if (!isFullScreen || typeof window === 'undefined') return;
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((window.navigator as { standalone?: boolean }).standalone);
+    setIsStandaloneInstalled(standalone);
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .register('/property-bot-sw.js', { scope: '/property-bot' })
+        .catch(() => {});
+    }
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => {
+      setIsStandaloneInstalled(true);
+      setDeferredInstallPrompt(null);
+      setShowInstallHelp(false);
+    };
+
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, [isFullScreen]);
 
   useEffect(() => {
     return () => {
@@ -250,7 +299,24 @@ export function PropertyRateChatbot() {
     };
   }, []);
 
-  if (view === 'admin') return null;
+  if (!isFullScreen && (view === 'admin' || view === 'property-bot')) return null;
+
+  async function handleInstallClick() {
+    if (deferredInstallPrompt) {
+      try {
+        await deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          setIsStandaloneInstalled(true);
+        }
+        setDeferredInstallPrompt(null);
+        return;
+      } catch {
+        // fall through to manual install help sheet
+      }
+    }
+    setShowInstallHelp(true);
+  }
 
   const isUrdu = lang === 'ur';
   const quickPrompts = isUrdu ? QUICK_PROMPTS_UR : QUICK_PROMPTS_EN;
@@ -395,20 +461,100 @@ export function PropertyRateChatbot() {
 
   return (
     <>
-      <PropertyBotOneTimeSponsorPopup active={isOpen} onOfferClick={handleAdUnlockClick} />
-      <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end">
-      {isOpen && (
+      <PropertyBotOneTimeSponsorPopup
+        active={isFullScreen || isOpen}
+        onOfferClick={handleAdUnlockClick}
+      />
+
+      {showInstallHelp && isFullScreen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Install Property Rate Bot App"
+          onClick={() => setShowInstallHelp(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white border border-slate-200 p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/assets/property-bot-192.png"
+                  alt="Property Rate Bot"
+                  className="h-12 w-12 rounded-2xl border border-emerald-100 shadow-sm"
+                />
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Install Property Bot App</h3>
+                  <p className="text-xs text-slate-500">Add to your phone home screen</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInstallHelp(false)}
+                aria-label="Close install instructions"
+                className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-2.5 text-xs leading-relaxed text-slate-700">
+              <p>
+                <strong>Android (Chrome):</strong> Tap the <strong>3 dots menu (⋮)</strong> in the top
+                right corner → select <strong>&ldquo;Install app&rdquo;</strong> or{' '}
+                <strong>&ldquo;Add to Home screen&rdquo;</strong>.
+              </p>
+              <p>
+                <strong>iPhone (Safari):</strong> Tap the <strong>Share</strong> icon → select{' '}
+                <strong>&ldquo;Add to Home Screen&rdquo;</strong>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowInstallHelp(false)}
+              className="mt-4 w-full rounded-xl bg-emerald-800 hover:bg-emerald-900 py-2.5 text-xs font-bold text-white transition"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div
+        className={
+          isFullScreen
+            ? 'h-[100dvh] w-full flex flex-col bg-slate-50 overflow-hidden'
+            : 'fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end'
+        }
+      >
+      {(isFullScreen || isOpen) && (
         <section
           aria-label="Property Rate Robot"
-          className="mb-3 flex h-[610px] max-h-[calc(100vh-6rem)] w-[calc(100vw-2rem)] sm:w-[440px] flex-col overflow-hidden rounded-3xl border border-emerald-700/25 bg-white shadow-[0_24px_60px_-15px_rgba(6,78,59,0.45)]"
+          className={
+            isFullScreen
+              ? 'flex-1 w-full max-w-2xl mx-auto flex flex-col overflow-hidden bg-white sm:my-0 sm:border-x sm:border-slate-200 sm:shadow-xl'
+              : 'mb-3 flex h-[610px] max-h-[calc(100vh-6rem)] w-[calc(100vw-2rem)] sm:w-[440px] flex-col overflow-hidden rounded-3xl border border-emerald-700/25 bg-white shadow-[0_24px_60px_-15px_rgba(6,78,59,0.45)]'
+          }
         >
           {/* Robot Header */}
-          <header className="relative flex items-center justify-between gap-3 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-800 px-4 py-3.5 text-white overflow-hidden">
+          <header className="relative flex items-center justify-between gap-2 bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-800 px-3.5 sm:px-4 py-3.5 text-white overflow-hidden shrink-0">
             <div className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-emerald-400/15 blur-xl" />
-            <div className="relative flex items-center gap-3 min-w-0">
-              <div className="relative flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl bg-emerald-800/80 border border-emerald-300/30 shadow-inner">
-                <RobotMascot className="h-11 w-11" animateEyes={isLoading} />
-                <span className="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-emerald-400 border-2 border-emerald-950" />
+            <div className="relative flex items-center gap-2.5 sm:gap-3 min-w-0">
+              {isFullScreen && (
+                <button
+                  type="button"
+                  onClick={() => navigate('home')}
+                  title="Back to SAB MILE GA"
+                  aria-label="Back to marketplace"
+                  className="rounded-xl p-1.5 text-emerald-100 hover:bg-white/15 hover:text-white transition shrink-0"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
+              )}
+              <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-800/80 border border-emerald-300/30 shadow-inner">
+                <RobotMascot className="h-10 w-10" animateEyes={isLoading} />
+                <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 border-2 border-emerald-950" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
@@ -417,12 +563,48 @@ export function PropertyRateChatbot() {
                   </h2>
                   <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
                 </div>
-                <p className="truncate text-[11.5px] text-emerald-100/90 mt-0.5">
+                <p className="truncate text-[11px] text-emerald-100/90 mt-0.5">
                   {isUrdu ? 'پلاٹ • گھر • فلیٹ • کرایہ گائیڈ' : 'Plots • Houses • Flats • Rent Guide'}
                 </p>
               </div>
             </div>
-            <div className="relative flex items-center gap-1">
+            <div className="relative flex items-center gap-1 shrink-0">
+              {isFullScreen && !isStandaloneInstalled && (
+                <button
+                  type="button"
+                  onClick={() => void handleInstallClick()}
+                  className="inline-flex items-center gap-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 px-2.5 py-1.5 text-[11px] font-extrabold transition shadow-sm"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span className="hidden xs:inline">Install</span>
+                </button>
+              )}
+              {isFullScreen && (
+                <button
+                  type="button"
+                  onClick={() => setLang(isUrdu ? 'en' : 'ur')}
+                  title="Switch language"
+                  aria-label="Switch language"
+                  className="inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold text-emerald-100 hover:bg-white/15 hover:text-white transition"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  <span>{isUrdu ? 'EN' : 'اردو'}</span>
+                </button>
+              )}
+              {!isFullScreen && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOpen(false);
+                    navigate('property-bot');
+                  }}
+                  title="Open full-screen app"
+                  aria-label="Open Property Bot as full-screen app"
+                  className="rounded-xl p-2 text-emerald-100 hover:bg-white/15 hover:text-white transition"
+                >
+                  <Smartphone className="h-4 w-4" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleReset}
@@ -432,14 +614,16 @@ export function PropertyRateChatbot() {
               >
                 <RotateCcw className="h-4 w-4" />
               </button>
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                aria-label="Close property rate robot"
-                className="rounded-xl p-2 text-emerald-100 hover:bg-white/15 hover:text-white transition"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              {!isFullScreen && (
+                <button
+                  type="button"
+                  onClick={() => setIsOpen(false)}
+                  aria-label="Close property rate robot"
+                  className="rounded-xl p-2 text-emerald-100 hover:bg-white/15 hover:text-white transition"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              )}
             </div>
           </header>
 
@@ -612,8 +796,15 @@ export function PropertyRateChatbot() {
             <div ref={scrollEndRef} />
           </div>
 
+          {/* Optional compact Adsterra 320x50 banner inside standalone app */}
+          {isFullScreen && (
+            <div className="border-t border-slate-100 bg-slate-50 px-2 py-1.5 flex justify-center shrink-0">
+              <AdsterraBanner320x50 compact />
+            </div>
+          )}
+
           {/* Input Area */}
-          <div className="border-t border-slate-200 bg-white px-3.5 py-3">
+          <div className="border-t border-slate-200 bg-white px-3.5 py-3 shrink-0">
             <form onSubmit={handleSubmit} className="flex items-center gap-2">
               <input
                 ref={inputRef}
@@ -621,7 +812,7 @@ export function PropertyRateChatbot() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 maxLength={1000}
-                disabled={isLoading}
+                disabled={isLoading || isUnlocking}
                 dir={isUrdu ? 'rtl' : 'ltr'}
                 placeholder={
                   isUrdu
@@ -632,7 +823,7 @@ export function PropertyRateChatbot() {
               />
               <button
                 type="submit"
-                disabled={isLoading || !input.trim()}
+                disabled={isLoading || isUnlocking || !input.trim()}
                 aria-label="Send message"
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-700 to-teal-700 text-white shadow-md hover:from-emerald-800 hover:to-teal-800 disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none disabled:cursor-not-allowed transition"
               >
@@ -645,7 +836,7 @@ export function PropertyRateChatbot() {
                 type="button"
                 onClick={() => {
                   navigate('browse', { categoryId: 'property-sale' });
-                  if (window.innerWidth < 640) setIsOpen(false);
+                  if (!isFullScreen && window.innerWidth < 640) setIsOpen(false);
                 }}
                 className="font-semibold text-emerald-700 hover:underline"
               >
@@ -656,48 +847,50 @@ export function PropertyRateChatbot() {
         </section>
       )}
 
-      {/* Stylish Robot Floating Launcher */}
-      <button
-        type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        aria-expanded={isOpen}
-        aria-label={isOpen ? 'Close property rate robot' : 'Open property rate robot'}
-        className="group relative flex items-center gap-2.5 focus:outline-none"
-      >
-        {!isOpen && (
-          <div className="hidden sm:flex flex-col items-end rounded-2xl bg-slate-900/95 text-white px-3.5 py-2 shadow-xl border border-emerald-400/30 transition group-hover:bg-emerald-950">
-            <span className="flex items-center gap-1 text-xs font-bold whitespace-nowrap">
-              <Sparkles className="h-3 w-3 text-amber-300" />
-              {isUrdu ? 'پراپرٹی ریٹ پوچھیں' : 'Property Rate Bot'}
-            </span>
-            <span className="text-[10.5px] text-emerald-200 whitespace-nowrap">
-              {isUrdu ? 'پلاٹ • گھر • فلیٹ' : 'Ask plot, flat & rent rates'}
-            </span>
-          </div>
-        )}
-
-        <div className="relative flex items-center justify-center">
+      {/* Stylish Robot Floating Launcher (widget mode only) */}
+      {!isFullScreen && (
+        <button
+          type="button"
+          onClick={() => setIsOpen((prev) => !prev)}
+          aria-expanded={isOpen}
+          aria-label={isOpen ? 'Close property rate robot' : 'Open property rate robot'}
+          className="group relative flex items-center gap-2.5 focus:outline-none"
+        >
           {!isOpen && (
-            <span className="pointer-events-none absolute -inset-1.5 rounded-full bg-emerald-500/30 animate-ping" />
+            <div className="hidden sm:flex flex-col items-end rounded-2xl bg-slate-900/95 text-white px-3.5 py-2 shadow-xl border border-emerald-400/30 transition group-hover:bg-emerald-950">
+              <span className="flex items-center gap-1 text-xs font-bold whitespace-nowrap">
+                <Sparkles className="h-3 w-3 text-amber-300" />
+                {isUrdu ? 'پراپرٹی ریٹ پوچھیں' : 'Property Rate Bot'}
+              </span>
+              <span className="text-[10.5px] text-emerald-200 whitespace-nowrap">
+                {isUrdu ? 'پلاٹ • گھر • فلیٹ' : 'Ask plot, flat & rent rates'}
+              </span>
+            </div>
           )}
-          <div
-            className={`relative flex items-center justify-center rounded-full border-2 shadow-[0_12px_32px_rgba(6,78,59,0.5)] transition-transform duration-200 group-hover:scale-105 active:scale-95 ${
-              isOpen
-                ? 'h-14 w-14 bg-slate-900 border-slate-700 text-white'
-                : 'h-16 w-16 sm:h-[72px] sm:w-[72px] bg-gradient-to-br from-emerald-900 via-emerald-700 to-teal-600 border-amber-300/80'
-            }`}
-          >
-            {isOpen ? (
-              <X className="h-6 w-6" />
-            ) : (
-              <>
-                <RobotMascot className="h-12 w-12 sm:h-14 sm:w-14" animateEyes />
-                <span className="absolute top-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 border-2 border-white shadow-sm" />
-              </>
+
+          <div className="relative flex items-center justify-center">
+            {!isOpen && (
+              <span className="pointer-events-none absolute -inset-1.5 rounded-full bg-emerald-500/30 animate-ping" />
             )}
+            <div
+              className={`relative flex items-center justify-center rounded-full border-2 shadow-[0_12px_32px_rgba(6,78,59,0.5)] transition-transform duration-200 group-hover:scale-105 active:scale-95 ${
+                isOpen
+                  ? 'h-14 w-14 bg-slate-900 border-slate-700 text-white'
+                  : 'h-16 w-16 sm:h-[72px] sm:w-[72px] bg-gradient-to-br from-emerald-900 via-emerald-700 to-teal-600 border-amber-300/80'
+              }`}
+            >
+              {isOpen ? (
+                <X className="h-6 w-6" />
+              ) : (
+                <>
+                  <RobotMascot className="h-12 w-12 sm:h-14 sm:w-14" animateEyes />
+                  <span className="absolute top-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 border-2 border-white shadow-sm" />
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      </button>
+        </button>
+      )}
       </div>
     </>
   );

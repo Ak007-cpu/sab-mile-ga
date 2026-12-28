@@ -31,6 +31,7 @@ export type PageView =
   | 'admin'
   | 'games'
   | 'software'
+  | 'property-bot'
   | 'about'
   | 'contact'
   | 'privacy'

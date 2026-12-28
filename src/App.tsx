@@ -51,6 +51,17 @@ function ToastShelf() {
 function MarketplaceShell() {
   const { view } = useApp();
 
+  if (view === 'property-bot') {
+    return (
+      <div className="min-h-[100dvh] bg-slate-50 text-slate-900">
+        <AdsterraManager />
+        <GoogleAnalyticsManager />
+        <PropertyRateChatbot mode="fullscreen" />
+        <ToastShelf />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <AdsterraManager />
