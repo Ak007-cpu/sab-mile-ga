@@ -8,8 +8,27 @@ import {
   AlertCircle,
   Sparkles,
   Home,
+  Lock,
+  ExternalLink,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { PropertyBotOneTimeSponsorPopup, isValidAdsterraHttpsUrl } from './AdsterraManager';
+
+const BOT_AD_UNLOCKED_KEY = 'smg_property_bot_ad_unlocked';
+
+function readInitialAdUnlocked(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.sessionStorage.getItem(BOT_AD_UNLOCKED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function isNoAdsQuery(): boolean {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('noads') === '1';
+}
 
 interface RelatedPropertyListing {
   id: string;
@@ -189,15 +208,19 @@ function createWelcomeMessage(language: 'en' | 'ur'): ChatMessage {
 }
 
 export function PropertyRateChatbot() {
-  const { view, lang, navigate } = useApp();
+  const { view, lang, navigate, siteSettings } = useApp();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>(() => [createWelcomeMessage(lang)]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isUnlocking, setIsUnlocking] = useState(false);
+  const [adUnlocked, setAdUnlocked] = useState<boolean>(() => readInitialAdUnlocked());
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastFailedText, setLastFailedText] = useState<string | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const unlockTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setMessages((prev) => {
@@ -211,7 +234,7 @@ export function PropertyRateChatbot() {
   useEffect(() => {
     if (!isOpen) return;
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading, isOpen]);
+  }, [messages, isLoading, isUnlocking, pendingQuestion, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -221,14 +244,86 @@ export function PropertyRateChatbot() {
     return () => window.clearTimeout(timer);
   }, [isOpen]);
 
+  useEffect(() => {
+    return () => {
+      if (unlockTimerRef.current) window.clearTimeout(unlockTimerRef.current);
+    };
+  }, []);
+
   if (view === 'admin') return null;
 
   const isUrdu = lang === 'ur';
   const quickPrompts = isUrdu ? QUICK_PROMPTS_UR : QUICK_PROMPTS_EN;
+  const smartlinkUrl =
+    !isNoAdsQuery() &&
+    siteSettings.adsterraEnabled !== false &&
+    siteSettings.adsterraSmartlinkEnabled !== false
+      ? isValidAdsterraHttpsUrl(siteSettings.adsterraSmartlinkUrl)
+      : null;
+  const requiresAdUnlock = Boolean(smartlinkUrl && !adUnlocked);
+
+  function markAdUnlocked() {
+    setAdUnlocked(true);
+    try {
+      window.sessionStorage.setItem(BOT_AD_UNLOCKED_KEY, '1');
+    } catch {
+      // ignore storage restrictions
+    }
+  }
+
+  async function fetchReplyForHistory(historyMessages: ChatMessage[], latestText: string) {
+    setIsLoading(true);
+    try {
+      const resp = await fetch('/api/property-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: historyMessages.slice(-10).map((m) => ({
+            role: m.role,
+            text: m.role === 'assistant' ? m.text.slice(0, 1500) : m.text.slice(0, 1000),
+          })),
+        }),
+      });
+
+      const payload = (await resp.json().catch(() => ({}))) as {
+        reply?: string;
+        error?: string;
+        relatedListings?: RelatedPropertyListing[];
+      };
+
+      if (!resp.ok || !payload.reply) {
+        setErrorMsg(
+          payload.error ||
+            (isUrdu
+              ? 'اس وقت جواب موصول نہیں ہو سکا۔ براہ کرم دوبارہ کوشش کریں۔'
+              : 'Abhi jawab nahi mil saka. Please dobara koshish karein.')
+        );
+        setLastFailedText(latestText);
+        return;
+      }
+
+      const assistantMsg: ChatMessage = {
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        text: payload.reply,
+        relatedListings: Array.isArray(payload.relatedListings) ? payload.relatedListings : [],
+      };
+      setMessages((prev) => [...prev, assistantMsg]);
+    } catch {
+      setErrorMsg(
+        isUrdu
+          ? 'انٹرنیٹ یا سرور سے رابطہ نہیں ہو سکا۔ براہ کرم دوبارہ کوشش کریں۔'
+          : 'Server se rabta nahi ho saka. Internet check kar ke dobara try karein.'
+      );
+      setLastFailedText(latestText);
+    } finally {
+      setIsLoading(false);
+    }
+  }
 
   async function sendQuestion(rawQuestion: string, skipAppend = false) {
     const trimmed = rawQuestion.trim();
-    if (!trimmed || isLoading) return;
+    if (!trimmed || isLoading || isUnlocking) return;
 
     setErrorMsg(null);
     setLastFailedText(null);
@@ -247,53 +342,33 @@ export function PropertyRateChatbot() {
       setMessages((prev) => [...prev, userMsg]);
     }
 
-    setIsLoading(true);
-    try {
-      const resp = await fetch('/api/property-chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: nextHistory.slice(-10).map((m) => ({
-            role: m.role,
-            text: m.text,
-          })),
-        }),
-      });
-
-      const payload = (await resp.json().catch(() => ({}))) as {
-        reply?: string;
-        error?: string;
-        relatedListings?: RelatedPropertyListing[];
-      };
-
-      if (!resp.ok || !payload.reply) {
-        setErrorMsg(
-          payload.error ||
-            (isUrdu
-              ? 'اس وقت جواب موصول نہیں ہو سکا۔ براہ کرم دوبارہ کوشش کریں۔'
-              : 'Abhi jawab nahi mil saka. Please dobara koshish karein.')
-        );
-        setLastFailedText(trimmed);
-        return;
-      }
-
-      const assistantMsg: ChatMessage = {
-        id: `a-${Date.now()}`,
-        role: 'assistant',
-        text: payload.reply,
-        relatedListings: Array.isArray(payload.relatedListings) ? payload.relatedListings : [],
-      };
-      setMessages((prev) => [...prev, assistantMsg]);
-    } catch {
-      setErrorMsg(
-        isUrdu
-          ? 'انٹرنیٹ یا سرور سے رابطہ نہیں ہو سکا۔ براہ کرم دوبارہ کوشش کریں۔'
-          : 'Server se rabta nahi ho saka. Internet check kar ke dobara try karein.'
-      );
-      setLastFailedText(trimmed);
-    } finally {
-      setIsLoading(false);
+    if (requiresAdUnlock) {
+      setPendingQuestion(trimmed);
+      return;
     }
+
+    await fetchReplyForHistory(nextHistory, trimmed);
+  }
+
+  function handleAdUnlockClick() {
+    const lockedQuestion = pendingQuestion;
+    markAdUnlocked();
+    if (!lockedQuestion) return;
+    setPendingQuestion(null);
+    setIsUnlocking(true);
+    if (unlockTimerRef.current) window.clearTimeout(unlockTimerRef.current);
+    unlockTimerRef.current = window.setTimeout(() => {
+      setIsUnlocking(false);
+      const historyForPending = messages.filter((m) => m.id !== 'welcome');
+      const hasLatest =
+        historyForPending.length > 0 &&
+        historyForPending[historyForPending.length - 1].role === 'user' &&
+        historyForPending[historyForPending.length - 1].text === lockedQuestion;
+      const finalHistory = hasLatest
+        ? historyForPending
+        : [...historyForPending, { id: `u-${Date.now()}`, role: 'user' as const, text: lockedQuestion }];
+      void fetchReplyForHistory(finalHistory, lockedQuestion);
+    }, 1500);
   }
 
   function handleSubmit(e: FormEvent) {
@@ -302,7 +377,10 @@ export function PropertyRateChatbot() {
   }
 
   function handleReset() {
+    if (unlockTimerRef.current) window.clearTimeout(unlockTimerRef.current);
     setMessages([createWelcomeMessage(lang)]);
+    setPendingQuestion(null);
+    setIsUnlocking(false);
     setErrorMsg(null);
     setLastFailedText(null);
     setInput('');
@@ -316,7 +394,9 @@ export function PropertyRateChatbot() {
   }
 
   return (
-    <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end">
+    <>
+      <PropertyBotOneTimeSponsorPopup active={isOpen} onOfferClick={handleAdUnlockClick} />
+      <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end">
       {isOpen && (
         <section
           aria-label="Property Rate Robot"
@@ -454,7 +534,40 @@ export function PropertyRateChatbot() {
               </div>
             )}
 
-            {isLoading && (
+            {pendingQuestion && smartlinkUrl && !adUnlocked && (
+              <div className="flex items-end gap-2">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-900 border border-emerald-200 shadow-sm mb-0.5">
+                  <RobotMascot className="h-7 w-7" />
+                </div>
+                <div className="w-full max-w-[90%] rounded-2xl rounded-bl-sm border border-amber-300 bg-gradient-to-br from-amber-50 via-white to-orange-50 p-4 shadow-md">
+                  <div className="flex items-center gap-2 text-amber-800">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-100 border border-amber-300">
+                      <Lock className="h-3.5 w-3.5" />
+                    </div>
+                    <p className="text-xs font-extrabold">
+                      {isUrdu ? 'جواب دیکھنے کے لیے اسپانسرڈ آفر کھولیں' : 'View Sponsored Offer to Unlock Answer'}
+                    </p>
+                  </div>
+                  <p className="mt-2 text-[12px] leading-relaxed text-slate-600">
+                    {isUrdu
+                      ? 'آپ کا سوال تیار ہے! نیچے دیے گئے بٹن سے ایک بار اسپانسرڈ لنک دیکھیں — جواب فوراً یہاں آ جائے گا۔'
+                      : 'Aapka sawal ready hai! Neeche button se 1 dafa Sponsored Offer dekhein — is ke foran baad aapka jawab yahan aa jayega.'}
+                  </p>
+                  <a
+                    href={smartlinkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer sponsored"
+                    onClick={handleAdUnlockClick}
+                    className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-sm transition"
+                  >
+                    <span>{isUrdu ? 'آفر دیکھیں اور جواب کھولیں' : 'Watch / View Ad & Unlock Answer'}</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {(isLoading || isUnlocking) && (
               <div className="flex items-end gap-2">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-900 border border-emerald-200 shadow-sm">
                   <RobotMascot className="h-7 w-7" animateEyes />
@@ -466,7 +579,13 @@ export function PropertyRateChatbot() {
                     <span className="h-2 w-2 rounded-full bg-emerald-600 animate-bounce" />
                   </div>
                   <span className="text-[11.5px] font-medium text-slate-500">
-                    {isUrdu ? 'ریٹ چیک کر رہا ہوں...' : 'Checking rates...'}
+                    {isUnlocking
+                      ? isUrdu
+                        ? 'جواب کھل رہا ہے...'
+                        : 'Unlocking your answer...'
+                      : isUrdu
+                      ? 'ریٹ چیک کر رہا ہوں...'
+                      : 'Checking rates...'}
                   </span>
                 </div>
               </div>
@@ -579,6 +698,7 @@ export function PropertyRateChatbot() {
           </div>
         </div>
       </button>
-    </div>
+      </div>
+    </>
   );
 }

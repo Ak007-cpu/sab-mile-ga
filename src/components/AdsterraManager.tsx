@@ -160,6 +160,7 @@ interface OneTimeSponsorDialogProps {
   skipUr: string;
   skipEn: string;
   zIndexClass?: string;
+  onOfferClick?: () => void;
 }
 
 function OneTimeSponsorDialog({
@@ -176,6 +177,7 @@ function OneTimeSponsorDialog({
   skipUr,
   skipEn,
   zIndexClass = 'z-50',
+  onOfferClick,
 }: OneTimeSponsorDialogProps) {
   const { siteSettings, lang, view } = useApp();
   const [open, setOpen] = useState(false);
@@ -262,7 +264,10 @@ function OneTimeSponsorDialog({
               href={safeUrl}
               target="_blank"
               rel="noopener noreferrer sponsored"
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                onOfferClick?.();
+                setOpen(false);
+              }}
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 text-sm font-extrabold shadow-sm transition-colors"
             >
               <span>{lang === 'ur' ? ctaUr : ctaEn}</span>
@@ -318,6 +323,33 @@ export function RegisterOneTimeSponsorPopup({ active }: { active: boolean }) {
       skipUr="رجسٹریشن / لاگ ان جاری رکھیں"
       skipEn="Continue to Sign In / Register"
       zIndexClass="z-[60]"
+    />
+  );
+}
+
+export function PropertyBotOneTimeSponsorPopup({
+  active,
+  onOfferClick,
+}: {
+  active: boolean;
+  onOfferClick?: () => void;
+}) {
+  return (
+    <OneTimeSponsorDialog
+      storageKey="smg_property_bot_popup_seen"
+      active={active}
+      eyebrowUr="اسپانسرڈ آفر"
+      eyebrowEn="Sponsored Offer"
+      titleUr="پراپرٹی ریٹ دیکھنے سے پہلے ایک آفر دیکھیں"
+      titleEn="One-Time Partner Offer — Property Bot"
+      bodyUr="اسپانسرڈ لنک نئے ٹیب میں کھلے گا — آپ آسانی سے پراپرٹی ریٹ روبوٹ استعمال کر سکیں گے۔"
+      bodyEn="This sponsored partner link opens safely in a new tab. Your Property Rate Bot stays right here."
+      ctaUr="آفر دیکھیں"
+      ctaEn="View Sponsored Offer"
+      skipUr="روبوٹ پر جائیں (بند کریں)"
+      skipEn="Continue to Property Bot"
+      zIndexClass="z-[60]"
+      onOfferClick={onOfferClick}
     />
   );
 }

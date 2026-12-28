@@ -1812,12 +1812,13 @@ app.post('/api/property-chat', async (req, res) => {
   const sanitized: Array<{ role: 'user' | 'assistant'; text: string }> = [];
   for (const item of rawMessages.slice(-10)) {
     const role = item?.role === 'assistant' ? 'assistant' : item?.role === 'user' ? 'user' : null;
-    const text = typeof item?.text === 'string' ? item.text.trim() : '';
-    if (!role || !text) continue;
-    if (text.length > 1000) {
-      res.status(400).json({ error: 'Each message must be 1000 characters or fewer.' });
+    const rawText = typeof item?.text === 'string' ? item.text.trim() : '';
+    if (!role || !rawText) continue;
+    if (role === 'user' && rawText.length > 1000) {
+      res.status(400).json({ error: 'Each user question must be 1000 characters or fewer.' });
       return;
     }
+    const text = role === 'assistant' ? rawText.slice(0, 1800) : rawText;
     sanitized.push({ role, text });
   }
 
