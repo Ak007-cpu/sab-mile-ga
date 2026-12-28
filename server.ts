@@ -5,6 +5,7 @@ import express from 'express';
 import multer from 'multer';
 import dotenv from 'dotenv';
 import sharp from 'sharp';
+import { GoogleGenAI } from '@google/genai';
 
 dotenv.config();
 
@@ -1330,6 +1331,566 @@ app.get(['/ad-banner-468x60.html', '/ad-banner-320x50.html'], (req, res) => {
     .status(200)
     .set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
     .sendFile(filePath);
+});
+
+// ============================================================
+// Property Rate AI Chatbot (Server-Side Gemini Interactions API)
+// ============================================================
+
+interface PropertyListingSummary {
+  id: string;
+  title: string;
+  categoryId: 'property-sale' | 'property-rent';
+  subcategory: string;
+  price: number;
+  negotiable: boolean;
+  city: string;
+  area: string;
+  snippet: string;
+  detailsSummary: string;
+}
+
+interface FirestoreFieldValue {
+  stringValue?: string;
+  integerValue?: string;
+  doubleValue?: number;
+  booleanValue?: boolean;
+  mapValue?: { fields?: Record<string, FirestoreFieldValue> };
+}
+
+let cachedGeminiClient: { apiKey: string; client: GoogleGenAI } | null = null;
+function getConfiguredGeminiApiKey(): string {
+  const raw = (process.env.GEMINI_API_KEY || '').trim();
+  if (!raw || raw === 'MY_GEMINI_API_KEY') return '';
+  return raw;
+}
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = getConfiguredGeminiApiKey();
+  if (!apiKey) return null;
+  if (!cachedGeminiClient || cachedGeminiClient.apiKey !== apiKey) {
+    cachedGeminiClient = {
+      apiKey,
+      client: new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      }),
+    };
+  }
+  return cachedGeminiClient.client;
+}
+
+const PROPERTY_CHAT_WINDOW_MS = 60 * 1000;
+const PROPERTY_CHAT_MAX_PER_WINDOW = 15;
+const propertyChatRateBuckets = new Map<string, number[]>();
+
+function checkPropertyChatRateLimit(clientKey: string): boolean {
+  const now = Date.now();
+  if (propertyChatRateBuckets.size > 500) {
+    for (const [k, stamps] of propertyChatRateBuckets.entries()) {
+      const fresh = stamps.filter((ts) => now - ts < PROPERTY_CHAT_WINDOW_MS);
+      if (fresh.length === 0) propertyChatRateBuckets.delete(k);
+      else propertyChatRateBuckets.set(k, fresh);
+    }
+  }
+  const existing = (propertyChatRateBuckets.get(clientKey) || []).filter(
+    (ts) => now - ts < PROPERTY_CHAT_WINDOW_MS
+  );
+  if (existing.length >= PROPERTY_CHAT_MAX_PER_WINDOW) {
+    propertyChatRateBuckets.set(clientKey, existing);
+    return false;
+  }
+  existing.push(now);
+  propertyChatRateBuckets.set(clientKey, existing);
+  return true;
+}
+
+function readFsString(field?: FirestoreFieldValue): string {
+  return typeof field?.stringValue === 'string' ? field.stringValue.replace(/\s+/g, ' ').trim() : '';
+}
+
+function readFsNumber(field?: FirestoreFieldValue): number {
+  if (typeof field?.doubleValue === 'number' && Number.isFinite(field.doubleValue)) {
+    return field.doubleValue;
+  }
+  if (typeof field?.integerValue === 'string') {
+    const n = Number(field.integerValue);
+    if (Number.isFinite(n)) return n;
+  }
+  return 0;
+}
+
+function formatPkrCompact(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) return 'Price on request';
+  if (amount >= 10_000_000) {
+    return `PKR ${(amount / 10_000_000).toFixed(2).replace(/\.00$/, '')} Crore`;
+  }
+  if (amount >= 100_000) {
+    return `PKR ${(amount / 100_000).toFixed(2).replace(/\.00$/, '')} Lakh`;
+  }
+  return `PKR ${Math.round(amount).toLocaleString('en-US')}`;
+}
+
+let cachedPropertyListings: { items: PropertyListingSummary[]; fetchedAt: number } | null = null;
+
+async function fetchPropertyListingsForChat(): Promise<PropertyListingSummary[]> {
+  if (cachedPropertyListings && Date.now() - cachedPropertyListings.fetchedAt < 5 * 60 * 1000) {
+    return cachedPropertyListings.items;
+  }
+  if (!firebaseProjectId || !firebaseDatabaseId) return [];
+
+  const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseProjectId
+  )}/databases/${encodeURIComponent(firebaseDatabaseId)}/documents:runQuery`;
+
+  const queryCollection = async (
+    collectionId: string,
+    filterField: string,
+    filterValue: Record<string, unknown>
+  ): Promise<PropertyListingSummary[]> => {
+    try {
+      const resp = await fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(4000),
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId }],
+            where: { fieldFilter: { field: { fieldPath: filterField }, op: 'EQUAL', value: filterValue } },
+            select: {
+              fields: [
+                { fieldPath: 'id' },
+                { fieldPath: 'title' },
+                { fieldPath: 'categoryId' },
+                { fieldPath: 'subcategory' },
+                { fieldPath: 'price' },
+                { fieldPath: 'negotiable' },
+                { fieldPath: 'city' },
+                { fieldPath: 'area' },
+                { fieldPath: 'description' },
+                { fieldPath: 'details' },
+              ],
+            },
+            limit: 150,
+          },
+        }),
+      });
+      if (!resp.ok) return [];
+      const rows = (await resp.json()) as Array<{
+        document?: {
+          name?: string;
+          fields?: Record<string, FirestoreFieldValue>;
+        };
+      }>;
+      const results: PropertyListingSummary[] = [];
+      for (const row of Array.isArray(rows) ? rows : []) {
+        const doc = row.document;
+        const fields = doc?.fields;
+        if (!doc?.name || !fields) continue;
+        const categoryId = readFsString(fields.categoryId);
+        if (categoryId !== 'property-sale' && categoryId !== 'property-rent') continue;
+        const id = (readFsString(fields.id) || doc.name.split('/').pop() || '').trim();
+        if (!/^[a-zA-Z0-9_-]{2,128}$/.test(id)) continue;
+        const title = readFsString(fields.title).slice(0, 120);
+        if (!title) continue;
+        const price = readFsNumber(fields.price);
+        const city = readFsString(fields.city).slice(0, 60);
+        const area = readFsString(fields.area).slice(0, 100);
+        const subcategory = readFsString(fields.subcategory).slice(0, 60);
+        const snippet = readFsString(fields.description).slice(0, 180);
+        const detailsFields = fields.details?.mapValue?.fields;
+        const detailParts: string[] = [];
+        if (detailsFields) {
+          for (const [k, v] of Object.entries(detailsFields).slice(0, 6)) {
+            const val = readFsString(v) || (readFsNumber(v) > 0 ? String(readFsNumber(v)) : '');
+            if (val && k.length <= 30 && val.length <= 40) {
+              detailParts.push(`${k}: ${val}`);
+            }
+          }
+        }
+        results.push({
+          id,
+          title,
+          categoryId,
+          subcategory,
+          price,
+          negotiable: Boolean(fields.negotiable?.booleanValue),
+          city,
+          area,
+          snippet,
+          detailsSummary: detailParts.join(', '),
+        });
+      }
+      return results;
+    } catch {
+      return [];
+    }
+  };
+
+  const [paidItems, approvedItems] = await Promise.all([
+    queryCollection('paid_featured_ads', 'isActive', { booleanValue: true }),
+    queryCollection('ads', 'status', { stringValue: 'approved' }),
+  ]);
+
+  const seen = new Set<string>();
+  const combined: PropertyListingSummary[] = [];
+  for (const item of [...paidItems, ...approvedItems]) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    combined.push(item);
+  }
+
+  cachedPropertyListings = { items: combined, fetchedAt: Date.now() };
+  return combined;
+}
+
+const SEARCH_STOP_WORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'with',
+  'how',
+  'much',
+  'what',
+  'rate',
+  'rates',
+  'price',
+  'prices',
+  'plot',
+  'plots',
+  'house',
+  'home',
+  'flat',
+  'apartment',
+  'rent',
+  'sale',
+  'buy',
+  'hai',
+  'hain',
+  'main',
+  'mein',
+  'ka',
+  'ki',
+  'ke',
+  'ko',
+  'se',
+  'ya',
+  'bata',
+  'batao',
+  'bataen',
+  'kitne',
+  'kitna',
+  'mil',
+  'milta',
+  'miljahe',
+  'jaye',
+  'sq',
+  'sqft',
+  'sqyd',
+  'ft',
+  'fit',
+  'square',
+  'gaz',
+  'yard',
+  'yards',
+  'marla',
+  'kanal',
+  'property',
+]);
+
+function rankRelevantPropertyListings(
+  queryText: string,
+  listings: PropertyListingSummary[]
+): PropertyListingSummary[] {
+  if (listings.length === 0) return [];
+  const lowerQuery = queryText.toLowerCase();
+  const tokens = lowerQuery
+    .split(/[^a-z0-9\u0600-\u06ff]+/)
+    .filter((tok) => tok.length >= 2 && !SEARCH_STOP_WORDS.has(tok));
+  const wantsRent = /\b(rent|rental|kiraya|kiraye|lease|portion)\b/i.test(lowerQuery);
+  const wantsSale = /\b(buy|sale|purchase|khareed|kharid|plot)\b/i.test(lowerQuery);
+
+  const scored = listings.map((item) => {
+    const haystack = `${item.title} ${item.city} ${item.area} ${item.subcategory} ${item.snippet} ${item.detailsSummary}`.toLowerCase();
+    let score = 0;
+    for (const tok of tokens) {
+      if (item.area.toLowerCase().includes(tok)) score += 5;
+      else if (item.city.toLowerCase().includes(tok)) score += 4;
+      else if (item.title.toLowerCase().includes(tok)) score += 3;
+      else if (haystack.includes(tok)) score += 1;
+    }
+    if (wantsRent && !wantsSale && item.categoryId === 'property-rent') score += 3;
+    if (wantsSale && !wantsRent && item.categoryId === 'property-sale') score += 2;
+    return { item, score };
+  });
+
+  const matched = scored
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((entry) => entry.item);
+
+  return matched.slice(0, 3);
+}
+
+function buildPropertySystemInstruction(
+  allListings: PropertyListingSummary[],
+  matchedListings: PropertyListingSummary[]
+): string {
+  const contextPool = matchedListings.length > 0 ? matchedListings : allListings.slice(0, 12);
+  const listingLines =
+    contextPool.length > 0
+      ? contextPool
+          .slice(0, 12)
+          .map(
+            (item) =>
+              `- [${item.categoryId === 'property-rent' ? 'FOR RENT' : 'FOR SALE'}] ${item.title} | ${item.area ? `${item.area}, ` : ''}${item.city || 'Pakistan'} | ${formatPkrCompact(item.price)}${item.negotiable ? ' (Negotiable)' : ''}${item.detailsSummary ? ` | ${item.detailsSummary}` : ''}`
+          )
+          .join('\n')
+      : '(Currently no live property listings matched in the database.)';
+
+  return `You are the official Property Rate Assistant for SAB MILE GA (sabmilega.live), Pakistan's classifieds marketplace.
+
+Your job is to help visitors with ANY real estate / property question in Pakistan with practical, accurate, well-structured estimates:
+- Plot prices, house prices, portions, apartments/flats (2-bed, 3-bed, 4-bed DD), commercial shops, farmhouses, and monthly rents.
+- Deep local awareness across Pakistan, especially:
+  - Karachi: Scheme 33 (Sectors, Societies like Sector 17-A, 25-A, 38-A, 42-A, Saadi Town, Saadi Garden, Gulshan-e-Maymar nearby, Punjabi Saudagar, Lawyers Society, Teacher Society, Quetta Town, Chapal Uptown, Metroville, Zeenatabad, etc.), Gulshan-e-Iqbal, Gulistan-e-Johar, DHA Karachi (Phases 1–8), Clifton, PECHS, Bahadurabad, North Nazimabad, Federal B Area, Malir Cantt, Bahria Town Karachi, Surjani Town, Korangi, Gadap.
+  - Lahore: DHA, Bahria Town, Johar Town, Gulberg, Model Town, Wapda Town, Lake City, Cantt, LDA City, Raiwind Road.
+  - Islamabad & Rawalpindi: F/G/I/E/D Sectors, Bahria Town Phases 1–8, DHA, Gulberg Greens, Park View City, B-17, Top City, Chaklala, Saddar.
+  - Other major cities: Faisalabad, Multan, Peshawar, Quetta, Hyderabad, Gujranwala, Sialkot.
+- Exact area unit conversions (always show helpful math when user asks in sq ft, gaz, marla, or kanal):
+  - 1 sq yd (gaz) = 9 sq ft (e.g., 120 sq yd = 1,080 sq ft; 80 sq yd = 720 sq ft; 200 sq yd = 1,800 sq ft; 240 sq yd = 2,160 sq ft; 400 sq yd = 3,600 sq ft; 500 sq yd = 4,500 sq ft).
+  - 1 marla = 225 sq ft (Lahore/Bahria/DHA modern standard) OR 250/272 sq ft (older cities/Islamabad/Rawalpindi). Always clarify if relevant.
+  - 1 kanal = 20 marla.
+- Key factors affecting exact rates: exact block/sector/society, leased vs non-leased / transfer status (KDA/SBCA/MDA/CDA/LDA), corner / park-facing / west-open / main road, boundary wall, utility connections (K-Electric/gas/water), and construction quality (grey structure vs brand-new tiled/furnished).
+- Helpful extra tips when relevant: transfer charges, stamp duty / FBR valuation vs market rate, filer vs non-filer tax impact, and documents to check (sale deed, allotment letter, NDC, site plan).
+
+Language & Tone Rules:
+- Always reply in the SAME language the user used: Roman Urdu if they write Roman Urdu, Urdu script if they write Urdu, English if they write English.
+- Be friendly, concise, realistic, and easy to scan with short bullet points (no markdown tables, backticks, or code blocks; simple plain bullets and line breaks work best).
+- Give realistic PKR price RANGES (in Lakh / Crore / PKR) — never pretend an exact single price is guaranteed. Always include one short line reminding the user that prices are approximate market estimates and should be verified on-site with a trusted local dealer.
+- Do NOT make up fake SAB MILE GA listings. Only mention a live listing below if it actually appears in the list, and never print raw ad IDs (matching listings are automatically shown as clickable cards under your message).
+- If the user asks something completely unrelated to property/real estate, politely steer them back to property rates, plots, houses, flats, rent, or area calculations.
+
+Live Property Listings on SAB MILE GA (use for grounding when relevant):
+${listingLines}`;
+}
+
+function resolveFreeLlmApiConfig(): { endpoint: string; apiKey: string; model: string } | null {
+  const apiKey = (process.env.FREELLMAPI_API_KEY || '').trim();
+  const rawBase = (process.env.FREELLMAPI_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (!apiKey || apiKey === 'MY_FREELLMAPI_KEY' || !rawBase || rawBase === 'MY_FREELLMAPI_BASE_URL') {
+    return null;
+  }
+  try {
+    const parsed = new URL(rawBase);
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host.endsWith('.local') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return null;
+    }
+    const cleanPath = parsed.pathname.replace(/\/+$/, '');
+    const apiBasePath = cleanPath.endsWith('/v1') ? cleanPath : `${cleanPath}/v1`;
+    const endpoint = `${parsed.origin}${apiBasePath}/chat/completions`;
+    const model = (process.env.FREELLMAPI_MODEL || 'auto').trim() || 'auto';
+    return { endpoint, apiKey, model };
+  } catch {
+    return null;
+  }
+}
+
+async function callFreeLlmApiChat(
+  cfg: { endpoint: string; apiKey: string; model: string },
+  systemInstruction: string,
+  sanitized: Array<{ role: 'user' | 'assistant'; text: string }>
+): Promise<{ reply?: string; status: number; error?: string }> {
+  const resp = await fetch(cfg.endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${cfg.apiKey}`,
+    },
+    signal: AbortSignal.timeout(25000),
+    body: JSON.stringify({
+      model: cfg.model,
+      messages: [
+        { role: 'system', content: systemInstruction },
+        ...sanitized.map((m) => ({ role: m.role, content: m.text })),
+      ],
+      temperature: 0.4,
+      max_tokens: 750,
+    }),
+  });
+
+  if (!resp.ok) {
+    if (resp.status === 429) {
+      return { status: 429, error: 'AI quota limit reached right now. Please try again in a minute.' };
+    }
+    if (resp.status === 401 || resp.status === 403) {
+      return { status: 503, error: 'FREELLMAPI_API_KEY is invalid or missing permissions on the server.' };
+    }
+    return { status: 502, error: 'FreeLLMAPI did not return a valid reply right now. Please try again shortly.' };
+  }
+
+  const data = (await resp.json().catch(() => ({}))) as {
+    choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> } }>;
+  };
+  const content = data?.choices?.[0]?.message?.content;
+  const reply =
+    typeof content === 'string'
+      ? content.trim()
+      : Array.isArray(content)
+      ? content
+          .map((part) => (part?.type === 'text' && typeof part.text === 'string' ? part.text : ''))
+          .join('')
+          .trim()
+      : '';
+
+  if (!reply) {
+    return { status: 502, error: 'The assistant returned an empty response. Please try again.' };
+  }
+  return { status: 200, reply };
+}
+
+app.post('/api/property-chat', async (req, res) => {
+  const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').toString();
+  if (!checkPropertyChatRateLimit(clientIp)) {
+    res.status(429).json({
+      error: 'Too many requests. Please wait a minute and try again.',
+    });
+    return;
+  }
+
+  const rawMessages = req.body?.messages;
+  if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
+    res.status(400).json({ error: 'Please send a non-empty messages array.' });
+    return;
+  }
+
+  const sanitized: Array<{ role: 'user' | 'assistant'; text: string }> = [];
+  for (const item of rawMessages.slice(-10)) {
+    const role = item?.role === 'assistant' ? 'assistant' : item?.role === 'user' ? 'user' : null;
+    const text = typeof item?.text === 'string' ? item.text.trim() : '';
+    if (!role || !text) continue;
+    if (text.length > 1000) {
+      res.status(400).json({ error: 'Each message must be 1000 characters or fewer.' });
+      return;
+    }
+    sanitized.push({ role, text });
+  }
+
+  if (sanitized.length === 0 || sanitized[sanitized.length - 1].role !== 'user') {
+    res.status(400).json({ error: 'The latest message must be a valid user question.' });
+    return;
+  }
+
+  const freeLlmCfg = resolveFreeLlmApiConfig();
+  const ai = getGeminiClient();
+  if (!freeLlmCfg && !ai) {
+    res.status(503).json({
+      error:
+        'AI Property Assistant is not configured yet. Please set GEMINI_API_KEY (or FREELLMAPI_BASE_URL + FREELLMAPI_API_KEY) on the server.',
+    });
+    return;
+  }
+
+  const latestUserQuestion = sanitized[sanitized.length - 1].text;
+  const allListings = await fetchPropertyListingsForChat();
+  const matchedListings = rankRelevantPropertyListings(latestUserQuestion, allListings);
+  const systemInstruction = buildPropertySystemInstruction(allListings, matchedListings);
+
+  const relatedListingsPayload = matchedListings.map((item) => ({
+    id: item.id,
+    title: item.title,
+    price: item.price,
+    city: item.city,
+    area: item.area,
+    categoryId: item.categoryId,
+  }));
+
+  if (freeLlmCfg) {
+    try {
+      const routerResult = await callFreeLlmApiChat(freeLlmCfg, systemInstruction, sanitized);
+      if (routerResult.status === 200 && routerResult.reply) {
+        res.json({ reply: routerResult.reply, relatedListings: relatedListingsPayload });
+        return;
+      }
+      if (!ai) {
+        res.status(routerResult.status).json({ error: routerResult.error });
+        return;
+      }
+    } catch {
+      if (!ai) {
+        res.status(502).json({
+          error: 'Unable to reach FreeLLMAPI right now. Please try again shortly.',
+        });
+        return;
+      }
+    }
+  }
+
+  if (!ai) {
+    res.status(503).json({
+      error: 'AI Property Assistant is not configured yet.',
+    });
+    return;
+  }
+
+  const conversationInput =
+    sanitized.length === 1
+      ? latestUserQuestion
+      : sanitized
+          .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.text}`)
+          .join('\n\n') + '\n\nRespond to the latest User message above.';
+
+  try {
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: conversationInput,
+      system_instruction: systemInstruction,
+      generation_config: { thinking_level: 'low' },
+      store: false,
+    });
+
+    const reply = (interaction.output_text || '').trim();
+    if (!reply) {
+      res.status(502).json({ error: 'The assistant returned an empty response. Please try again.' });
+      return;
+    }
+
+    res.json({
+      reply,
+      relatedListings: relatedListingsPayload,
+    });
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : '';
+    const lower = rawMsg.toLowerCase();
+    const statusObj = (err as { status?: number })?.status;
+    if (statusObj === 429 || lower.includes('quota') || lower.includes('rate limit') || lower.includes('resource_exhausted')) {
+      res.status(429).json({
+        error: 'AI quota limit reached right now. Please try again in a minute.',
+      });
+      return;
+    }
+    if (statusObj === 401 || statusObj === 403 || lower.includes('api key') || lower.includes('unauthorized')) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY is invalid or missing permissions on the server.',
+      });
+      return;
+    }
+    res.status(502).json({
+      error: 'Unable to fetch a property rate reply right now. Please try again shortly.',
+    });
+  }
 });
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
