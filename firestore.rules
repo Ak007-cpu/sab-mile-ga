@@ -408,6 +408,35 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidDownloadItem(data) {
+      return data.keys().hasAll([
+          'id', 'type', 'title', 'description', 'category', 'platform',
+          'downloadUrl', 'isActive', 'featured', 'downloadsCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'type', 'title', 'description', 'category', 'platform',
+          'version', 'fileSize', 'developer', 'thumbnailUrl', 'downloadUrl', 'fileName',
+          'isActive', 'featured', 'downloadsCount', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.type in ['game', 'software'] &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 3000 &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 60 &&
+        data.platform in ['Android', 'Windows', 'Mac', 'Linux', 'Cross-Platform'] &&
+        (!('version' in data) || (data.version is string && data.version.size() <= 40)) &&
+        (!('fileSize' in data) || (data.fileSize is string && data.fileSize.size() <= 40)) &&
+        (!('developer' in data) || (data.developer is string && data.developer.size() <= 80)) &&
+        (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 600 && data.thumbnailUrl.matches('^(/api/media/|/uploads/|/assets/|https://).*'))) &&
+        data.downloadUrl is string && data.downloadUrl.size() >= 5 && data.downloadUrl.size() <= 1000 && data.downloadUrl.matches('^(/api/downloads/file/|https://).*') &&
+        (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 160)) &&
+        data.isActive is bool &&
+        data.featured is bool &&
+        data.downloadsCount is number && data.downloadsCount >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // 1. Public User Profiles (no PII)
@@ -848,6 +877,41 @@ service cloud.firestore {
       );
 
       allow delete: if isValidId(paidAdId) && isAdmin();
+    }
+
+    // 14. Downloadable Games & Software Hub (Admin-managed, public read for active items, atomic +1 download counter)
+    match /downloads/{itemId} {
+      allow get: if isValidId(itemId) && (existing().isActive == true || isAdmin());
+      allow list: if existing().isActive == true || isAdmin();
+
+      allow create: if isValidId(itemId) &&
+        isAdmin() &&
+        isValidDownloadItem(incoming()) &&
+        incoming().id == itemId &&
+        incoming().downloadsCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(itemId) && (
+        (
+          existing().isActive == true &&
+          isValidDownloadItem(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().downloadsCount == existing().downloadsCount + 1 &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['downloadsCount', 'updatedAt'])
+        ) ||
+        (
+          isAdmin() &&
+          isValidDownloadItem(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time
+        )
+      );
+
+      allow delete: if isValidId(itemId) && isAdmin();
     }
   }
 }

@@ -6,6 +6,7 @@ import { AdsterraManager } from './components/AdsterraManager';
 import { GoogleAnalyticsManager } from './components/GoogleAnalyticsManager';
 import { AuthModal } from './components/AuthModal';
 import { BrowseView } from './components/BrowseView';
+import { DownloadsHubView } from './components/DownloadsHubView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer, StaticInfoView } from './components/Footer';
 import { Header } from './components/Header';
@@ -63,6 +64,8 @@ function MarketplaceShell() {
         {view === 'dashboard' && <UserDashboardView />}
         {view === 'messages' && <MessagesView />}
         {view === 'admin' && <AdminDashboardView />}
+        {view === 'games' && <DownloadsHubView type="game" />}
+        {view === 'software' && <DownloadsHubView type="software" />}
         {(view === 'about' || view === 'contact' || view === 'privacy' || view === 'terms') && (
           <StaticInfoView page={view} />
         )}

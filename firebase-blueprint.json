@@ -1056,6 +1056,100 @@
         }
       },
       "required": ["id", "ownerId", "contentType", "dataBase64", "createdAt"]
+    },
+    "DownloadItem": {
+      "title": "DownloadItem",
+      "description": "Admin-managed downloadable games and software items displayed on public /games and /software panels.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["game", "software"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 3000
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["Android", "Windows", "Mac", "Linux", "Cross-Platform"]
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "fileSize": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "developer": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "maxLength": 600,
+          "pattern": "^(/api/media/|/uploads/|/assets/|https://).*"
+        },
+        "downloadUrl": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000,
+          "pattern": "^(/api/downloads/file/|https://).*"
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "downloadsCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "title",
+        "description",
+        "category",
+        "platform",
+        "downloadUrl",
+        "isActive",
+        "featured",
+        "downloadsCount",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1122,6 +1216,10 @@
     "/paid_featured_ads/{paidAdId}": {
       "schema": { "$ref": "#/entities/PaidFeaturedAd" },
       "description": "Dedicated paid-only featured advertisements panel managed by administrators."
+    },
+    "/downloads/{itemId}": {
+      "schema": { "$ref": "#/entities/DownloadItem" },
+      "description": "Publicly downloadable games and software items uploaded and managed by administrators."
     }
   }
 }

@@ -32,6 +32,9 @@ import {
   type Chat,
   type ChatMessage,
   type DemoAdvertisement,
+  type DownloadItem,
+  type DownloadPlatform,
+  type DownloadType,
   type PaidFeaturedAd,
   type Report,
   type ReportReason,
@@ -2010,4 +2013,308 @@ export async function adminPromoteUserAdToPaidFeatured(
   });
   return created;
 }
+
+// --- Games & Software Downloads Hub (/downloads) ---
+
+const VALID_DOWNLOAD_PLATFORMS = new Set<DownloadPlatform>([
+  'Android',
+  'Windows',
+  'Mac',
+  'Linux',
+  'Cross-Platform',
+]);
+
+function normalizeDownloadItem(raw: Partial<DownloadItem>, fallbackId: string): DownloadItem {
+  const safeType: DownloadType = raw.type === 'software' ? 'software' : 'game';
+  const safePlatform: DownloadPlatform =
+    raw.platform && VALID_DOWNLOAD_PLATFORMS.has(raw.platform)
+      ? raw.platform
+      : safeType === 'game'
+      ? 'Android'
+      : 'Windows';
+  return {
+    id: raw.id || fallbackId,
+    type: safeType,
+    title: raw.title || 'Untitled Download',
+    description: raw.description || '',
+    category: raw.category || 'Other',
+    platform: safePlatform,
+    version: raw.version,
+    fileSize: raw.fileSize,
+    developer: raw.developer,
+    thumbnailUrl: raw.thumbnailUrl,
+    downloadUrl: raw.downloadUrl || '',
+    fileName: raw.fileName,
+    isActive: raw.isActive !== false,
+    featured: Boolean(raw.featured),
+    downloadsCount: typeof raw.downloadsCount === 'number' && Number.isFinite(raw.downloadsCount) ? raw.downloadsCount : 0,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+  };
+}
+
+export function subscribePublicDownloads(
+  type: DownloadType,
+  onData: (items: DownloadItem[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const path = 'downloads';
+  const q = query(
+    collection(db, path),
+    where('isActive', '==', true),
+    where('type', '==', type),
+    limit(150)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs
+        .map((d) => normalizeDownloadItem(d.data() as Partial<DownloadItem>, d.id))
+        .sort((a, b) => {
+          if (a.featured !== b.featured) return a.featured ? -1 : 1;
+          const aTime = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+          const bTime = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+          return bTime - aTime;
+        });
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) onError(wrapped);
+      }
+    }
+  );
+}
+
+export function subscribeAllDownloadsAdmin(
+  onData: (items: DownloadItem[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const path = 'downloads';
+  const q = query(collection(db, path), limit(250));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => normalizeDownloadItem(d.data() as Partial<DownloadItem>, d.id))
+        .sort((a, b) => {
+          const aTime = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+          const bTime = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+          return bTime - aTime;
+        });
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) onError(wrapped);
+      }
+    }
+  );
+}
+
+export interface DownloadItemInput {
+  type: DownloadType;
+  title: string;
+  description: string;
+  category: string;
+  platform: DownloadPlatform;
+  version?: string;
+  fileSize?: string;
+  developer?: string;
+  thumbnailUrl?: string;
+  downloadUrl: string;
+  fileName?: string;
+  isActive?: boolean;
+  featured?: boolean;
+}
+
+function validateDownloadUrlForRule(url: string): string {
+  const trimmed = url.trim().slice(0, FIELD_LIMITS.DOWNLOAD_URL_MAX);
+  if (!/^(\/api\/downloads\/file\/|https:\/\/)/.test(trimmed)) {
+    throw new Error('Download URL must be an uploaded file or a valid https:// link.');
+  }
+  return trimmed;
+}
+
+function validateThumbnailUrlForRule(url?: string): string | undefined {
+  const trimmed = (url || '').trim().slice(0, FIELD_LIMITS.URL_MAX);
+  if (!trimmed) return undefined;
+  if (!/^(\/api\/media\/|\/uploads\/|\/assets\/|https:\/\/)/.test(trimmed)) {
+    throw new Error('Cover image must be an uploaded image or a valid https:// URL.');
+  }
+  return trimmed;
+}
+
+export async function adminCreateDownloadItem(
+  adminUid: string,
+  adminName: string,
+  input: DownloadItemInput
+): Promise<DownloadItem> {
+  const itemId = makeSafeId(input.type === 'software' ? 'sw' : 'gm');
+  const path = `downloads/${itemId}`;
+  const title = clampStr(input.title, FIELD_LIMITS.DOWNLOAD_TITLE_MAX);
+  const description = clampStr(input.description, FIELD_LIMITS.DOWNLOAD_DESC_MAX);
+  const category = clampStr(input.category, FIELD_LIMITS.DOWNLOAD_CATEGORY_MAX) || 'Other';
+
+  if (title.length < FIELD_LIMITS.DOWNLOAD_TITLE_MIN) {
+    throw new Error('Title must be at least 3 characters.');
+  }
+  if (description.length < FIELD_LIMITS.DOWNLOAD_DESC_MIN) {
+    throw new Error('Description must be at least 10 characters.');
+  }
+  const downloadUrl = validateDownloadUrlForRule(input.downloadUrl);
+  const thumbnailUrl = validateThumbnailUrlForRule(input.thumbnailUrl);
+
+  const payload: Record<string, unknown> = {
+    id: itemId,
+    type: input.type === 'software' ? 'software' : 'game',
+    title,
+    description,
+    category: category.length >= 2 ? category : 'Other',
+    platform: VALID_DOWNLOAD_PLATFORMS.has(input.platform) ? input.platform : 'Android',
+    downloadUrl,
+    isActive: input.isActive !== false,
+    featured: Boolean(input.featured),
+    downloadsCount: 0,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (input.version?.trim()) payload.version = clampStr(input.version, FIELD_LIMITS.DOWNLOAD_VERSION_MAX);
+  if (input.fileSize?.trim()) payload.fileSize = clampStr(input.fileSize, FIELD_LIMITS.DOWNLOAD_SIZE_MAX);
+  if (input.developer?.trim()) payload.developer = clampStr(input.developer, FIELD_LIMITS.DOWNLOAD_DEVELOPER_MAX);
+  if (thumbnailUrl) payload.thumbnailUrl = thumbnailUrl;
+  if (input.fileName?.trim()) payload.fileName = clampStr(input.fileName, FIELD_LIMITS.DOWNLOAD_FILENAME_MAX);
+
+  try {
+    await setDoc(doc(db, 'downloads', itemId), payload);
+    await logActivity(
+      adminUid,
+      adminName,
+      'download_created',
+      'downloads',
+      itemId,
+      `Added ${input.type} "${title}"`
+    );
+    return payload as unknown as DownloadItem;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function adminUpdateDownloadItem(
+  adminUid: string,
+  adminName: string,
+  itemId: string,
+  updates: Partial<DownloadItemInput>
+): Promise<void> {
+  const path = `downloads/${itemId}`;
+  const clean: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+
+  if (updates.type !== undefined) clean.type = updates.type === 'software' ? 'software' : 'game';
+  if (updates.title !== undefined) {
+    const title = clampStr(updates.title, FIELD_LIMITS.DOWNLOAD_TITLE_MAX);
+    if (title.length < FIELD_LIMITS.DOWNLOAD_TITLE_MIN) {
+      throw new Error('Title must be at least 3 characters.');
+    }
+    clean.title = title;
+  }
+  if (updates.description !== undefined) {
+    const description = clampStr(updates.description, FIELD_LIMITS.DOWNLOAD_DESC_MAX);
+    if (description.length < FIELD_LIMITS.DOWNLOAD_DESC_MIN) {
+      throw new Error('Description must be at least 10 characters.');
+    }
+    clean.description = description;
+  }
+  if (updates.category !== undefined) {
+    const category = clampStr(updates.category, FIELD_LIMITS.DOWNLOAD_CATEGORY_MAX) || 'Other';
+    clean.category = category.length >= 2 ? category : 'Other';
+  }
+  if (updates.platform !== undefined && VALID_DOWNLOAD_PLATFORMS.has(updates.platform)) {
+    clean.platform = updates.platform;
+  }
+  if (updates.version !== undefined) {
+    clean.version = updates.version.trim()
+      ? clampStr(updates.version, FIELD_LIMITS.DOWNLOAD_VERSION_MAX)
+      : deleteField();
+  }
+  if (updates.fileSize !== undefined) {
+    clean.fileSize = updates.fileSize.trim()
+      ? clampStr(updates.fileSize, FIELD_LIMITS.DOWNLOAD_SIZE_MAX)
+      : deleteField();
+  }
+  if (updates.developer !== undefined) {
+    clean.developer = updates.developer.trim()
+      ? clampStr(updates.developer, FIELD_LIMITS.DOWNLOAD_DEVELOPER_MAX)
+      : deleteField();
+  }
+  if (updates.thumbnailUrl !== undefined) {
+    const validatedThumb = validateThumbnailUrlForRule(updates.thumbnailUrl);
+    clean.thumbnailUrl = validatedThumb ? validatedThumb : deleteField();
+  }
+  if (updates.downloadUrl !== undefined) {
+    clean.downloadUrl = validateDownloadUrlForRule(updates.downloadUrl);
+  }
+  if (updates.fileName !== undefined) {
+    clean.fileName = updates.fileName.trim()
+      ? clampStr(updates.fileName, FIELD_LIMITS.DOWNLOAD_FILENAME_MAX)
+      : deleteField();
+  }
+  if (updates.isActive !== undefined) clean.isActive = Boolean(updates.isActive);
+  if (updates.featured !== undefined) clean.featured = Boolean(updates.featured);
+
+  try {
+    await updateDoc(doc(db, 'downloads', itemId), clean);
+    await logActivity(
+      adminUid,
+      adminName,
+      'download_updated',
+      'downloads',
+      itemId,
+      `Updated download item ${itemId}`
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminDeleteDownloadItem(
+  adminUid: string,
+  adminName: string,
+  itemId: string
+): Promise<void> {
+  const path = `downloads/${itemId}`;
+  try {
+    await deleteDoc(doc(db, 'downloads', itemId));
+    await logActivity(
+      adminUid,
+      adminName,
+      'download_deleted',
+      'downloads',
+      itemId,
+      `Deleted download item ${itemId}`
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function incrementDownloadCount(itemId: string): Promise<void> {
+  if (!itemId) return;
+  try {
+    await updateDoc(doc(db, 'downloads', itemId), {
+      downloadsCount: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal counter failure — never block the user's download
+  }
+}
+
 

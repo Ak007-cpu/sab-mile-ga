@@ -41,6 +41,7 @@ function resolvePublicOrigin(req: express.Request): string {
 const rootDir = process.cwd();
 const uploadsDir = path.resolve(rootDir, 'uploads');
 const apkDir = path.resolve(uploadsDir, 'apk');
+const downloadsDir = path.resolve(uploadsDir, 'downloads');
 const BOOTSTRAP_ADMIN_EMAIL = 'imran007khi@gmail.com';
 
 if (!fs.existsSync(uploadsDir)) {
@@ -48,6 +49,9 @@ if (!fs.existsSync(uploadsDir)) {
 }
 if (!fs.existsSync(apkDir)) {
   fs.mkdirSync(apkDir, { recursive: true });
+}
+if (!fs.existsSync(downloadsDir)) {
+  fs.mkdirSync(downloadsDir, { recursive: true });
 }
 
 let firebaseProjectId = '';
@@ -154,6 +158,48 @@ const apkUpload = multer({
       cb(null, true);
     } else {
       cb(new Error('Only valid Android .apk files are allowed.'));
+    }
+  },
+});
+
+const ALLOWED_DOWNLOAD_EXT_MIME: Record<string, string> = {
+  '.apk': 'application/vnd.android.package-archive',
+  '.zip': 'application/zip',
+  '.rar': 'application/vnd.rar',
+  '.7z': 'application/x-7z-compressed',
+  '.exe': 'application/octet-stream',
+  '.msi': 'application/x-msi',
+  '.dmg': 'application/octet-stream',
+  '.deb': 'application/vnd.debian.binary-package',
+  '.pdf': 'application/pdf',
+  '.tar': 'application/x-tar',
+  '.gz': 'application/gzip',
+};
+
+const downloadFileUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, downloadsDir),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || '').toLowerCase();
+      const safeExt = ALLOWED_DOWNLOAD_EXT_MIME[ext] ? ext : '.bin';
+      const safeName = `smg_dl_${Date.now()}_${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}${safeExt}`;
+      cb(null, safeName);
+    },
+  }),
+  limits: {
+    fileSize: 200 * 1024 * 1024, // 200 MB max file size
+    files: 1,
+  },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (ALLOWED_DOWNLOAD_EXT_MIME[ext]) {
+      cb(null, true);
+    } else {
+      cb(
+        new Error(
+          'Unsupported file type. Allowed: .apk, .zip, .rar, .7z, .exe, .msi, .dmg, .deb, .pdf, .tar, .gz'
+        )
+      );
     }
   },
 });
@@ -429,6 +475,156 @@ app.get('/api/apk/download/:filename', (req, res) => {
   const safeDownloadName = resolveDownloadApkName(req.query.name);
   res.setHeader('Content-Type', 'application/vnd.android.package-archive');
   res.setHeader('Content-Disposition', `attachment; filename="${safeDownloadName}"`);
+  res.setHeader('Content-Length', String(fileInfo.size));
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.sendFile(fileInfo.resolved);
+});
+
+// Admin-only Games & Software file upload endpoint
+app.post('/api/admin/upload-download', async (req, res) => {
+  const admin = await verifyAdminUser(req.headers.authorization);
+  if (!admin) {
+    res.status(403).json({ error: 'Administrator privileges required to upload files.' });
+    return;
+  }
+
+  downloadFileUpload.single('file')(req, res, (err) => {
+    if (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'File upload failed.' });
+      return;
+    }
+
+    const file = req.file;
+    if (!file) {
+      res.status(400).json({ error: 'No file received.' });
+      return;
+    }
+
+    const resolved = path.resolve(file.path);
+    const ext = path.extname(file.filename || '').toLowerCase();
+    if (!resolved.startsWith(downloadsDir + path.sep) || !ALLOWED_DOWNLOAD_EXT_MIME[ext]) {
+      if (fs.existsSync(resolved)) fs.unlinkSync(resolved);
+      res.status(400).json({ error: 'Invalid uploaded file.' });
+      return;
+    }
+
+    const sizeLabel =
+      file.size >= 1024 * 1024
+        ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+        : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+    const cleanOrigName = path
+      .basename(file.originalname || `file${ext}`)
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .slice(0, 140);
+
+    res.json({
+      url: `/api/downloads/file/${file.filename}`,
+      storedFileName: file.filename,
+      originalName: cleanOrigName,
+      sizeBytes: file.size,
+      sizeLabel,
+    });
+  });
+});
+
+function resolveSafeDownloadFile(rawName: string): { resolved: string; size: number; ext: string } | null {
+  if (!/^[a-zA-Z0-9_.-]+$/.test(rawName)) return null;
+  const ext = path.extname(rawName).toLowerCase();
+  if (!ALLOWED_DOWNLOAD_EXT_MIME[ext]) return null;
+  const resolved = path.resolve(downloadsDir, rawName);
+  if (!resolved.startsWith(downloadsDir + path.sep) || !fs.existsSync(resolved)) return null;
+  try {
+    const stat = fs.statSync(resolved);
+    if (!stat.isFile() || stat.size <= 0) return null;
+    return { resolved, size: stat.size, ext };
+  } catch {
+    return null;
+  }
+}
+
+app.delete('/api/admin/download/:filename', async (req, res) => {
+  const admin = await verifyAdminUser(req.headers.authorization);
+  if (!admin) {
+    res.status(403).json({ error: 'Administrator privileges required.' });
+    return;
+  }
+  const rawName = req.params.filename || '';
+  const ext = path.extname(rawName).toLowerCase();
+  if (!/^[a-zA-Z0-9_.-]+$/.test(rawName) || !ALLOWED_DOWNLOAD_EXT_MIME[ext]) {
+    res.status(400).json({ error: 'Invalid filename.' });
+    return;
+  }
+  const resolved = path.resolve(downloadsDir, rawName);
+  if (!resolved.startsWith(downloadsDir + path.sep)) {
+    res.status(400).json({ error: 'Invalid path.' });
+    return;
+  }
+  if (fs.existsSync(resolved)) {
+    fs.unlinkSync(resolved);
+  }
+  res.json({ ok: true });
+});
+
+app.get('/api/downloads/exists/:filename', (req, res) => {
+  const rawName = req.params.filename || '';
+  const info = resolveSafeDownloadFile(rawName);
+  res.setHeader('Cache-Control', 'no-store');
+  if (!info) {
+    res.json({ exists: false });
+    return;
+  }
+  const sizeLabel =
+    info.size >= 1024 * 1024
+      ? `${(info.size / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(info.size / 1024))} KB`;
+  res.json({ exists: true, sizeBytes: info.size, sizeLabel });
+});
+
+function resolveSafeAttachmentName(rawQuery: unknown, fallbackExt: string): string {
+  const base = typeof rawQuery === 'string' ? rawQuery : `download${fallbackExt}`;
+  const cleaned = base
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]/g, '_')
+    .replace(/^\.+/, '')
+    .slice(0, 140);
+  if (!cleaned) return `download${fallbackExt}`;
+  return path.extname(cleaned).toLowerCase() === fallbackExt ? cleaned : `${cleaned}${fallbackExt}`;
+}
+
+app.head('/api/downloads/file/:filename', (req, res) => {
+  const fileInfo = resolveSafeDownloadFile(req.params.filename || '');
+  if (!fileInfo) {
+    res.status(404).end();
+    return;
+  }
+  const safeName = resolveSafeAttachmentName(req.query.name, fileInfo.ext);
+  res.setHeader('Content-Type', ALLOWED_DOWNLOAD_EXT_MIME[fileInfo.ext] || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+  res.setHeader('Content-Length', String(fileInfo.size));
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.status(200).end();
+});
+
+app.get('/api/downloads/file/:filename', (req, res) => {
+  const rawName = req.params.filename || '';
+  const ext = path.extname(rawName).toLowerCase();
+  if (!/^[a-zA-Z0-9_.-]+$/.test(rawName) || !ALLOWED_DOWNLOAD_EXT_MIME[ext]) {
+    res.status(400).send('Invalid download filename');
+    return;
+  }
+  const fileInfo = resolveSafeDownloadFile(rawName);
+  if (!fileInfo) {
+    res
+      .status(404)
+      .type('text/plain')
+      .send('File not found on server. Please re-upload it or update to a permanent HTTPS link in Admin -> Games & Software.');
+    return;
+  }
+  const safeName = resolveSafeAttachmentName(req.query.name, fileInfo.ext);
+  res.setHeader('Content-Type', ALLOWED_DOWNLOAD_EXT_MIME[fileInfo.ext] || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
   res.setHeader('Content-Length', String(fileInfo.size));
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -1073,6 +1269,8 @@ app.get('/sitemap.xml', async (_req, res) => {
   const entries: Array<{ loc: string; changefreq: string; priority: string; lastmod?: string }> = [
     { loc: `${origin}/`, changefreq: 'daily', priority: '1.0' },
     { loc: `${origin}/browse`, changefreq: 'hourly', priority: '0.9' },
+    { loc: `${origin}/games`, changefreq: 'daily', priority: '0.9' },
+    { loc: `${origin}/software`, changefreq: 'daily', priority: '0.9' },
     ...STATIC_SITEMAP_CATEGORIES.map((cat) => ({
       loc: `${origin}/category/${cat}`,
       changefreq: 'daily',
@@ -1119,6 +1317,19 @@ app.get('/googlee6deb1dd783c4b89.html', (_req, res) => {
     .status(200)
     .set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
     .send('google-site-verification: googlee6deb1dd783c4b89.html');
+});
+
+app.get(['/ad-banner-468x60.html', '/ad-banner-320x50.html'], (req, res) => {
+  const fileName = req.path.replace(/^\//, '');
+  const filePath = path.resolve(rootDir, 'public', fileName);
+  if (!fs.existsSync(filePath)) {
+    res.status(404).send('Banner page not found');
+    return;
+  }
+  res
+    .status(200)
+    .set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+    .sendFile(filePath);
 });
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

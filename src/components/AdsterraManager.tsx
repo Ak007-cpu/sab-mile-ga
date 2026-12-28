@@ -24,7 +24,7 @@ export function isValidNumericId(raw?: string): string | null {
   return trimmed;
 }
 
-const AD_SAFE_PASSIVE_VIEWS = new Set(['home', 'browse', 'ad-detail']);
+const AD_SAFE_PASSIVE_VIEWS = new Set(['home', 'browse', 'ad-detail', 'games', 'software']);
 
 function isAdBypassRoute(): boolean {
   if (typeof window === 'undefined') return true;
@@ -371,31 +371,6 @@ export function AdsterraNativeBanner() {
   );
 }
 
-const ADSTERRA_BANNER_468X60_SRC = 'https://bicea.org/22/770125fa74fcf66dd3f6c5c55bf0c69b';
-const ADSTERRA_BANNER_468X60_KEY = '770125fa74fcf66dd3f6c5c55bf0c69b';
-
-const ADSTERRA_BANNER_468X60_SRCDOC = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<style>
-  html, body { margin: 0; padding: 0; overflow: hidden; background: transparent; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
-</style>
-</head>
-<body>
-<script type="text/javascript">
-  atOptions = {
-    'key' : '${ADSTERRA_BANNER_468X60_KEY}',
-    'format' : 'iframe',
-    'height' : 60,
-    'width' : 468,
-    'params' : {}
-  };
-</script>
-<script type="text/javascript" data-cfasync="false" src="${ADSTERRA_BANNER_468X60_SRC}"></script>
-</body>
-</html>`;
-
 export function AdsterraBanner468x60() {
   const { siteSettings, view } = useApp();
   const enabled =
@@ -415,11 +390,12 @@ export function AdsterraBanner468x60() {
         <div className="w-full overflow-x-auto flex justify-center">
           <iframe
             title="Sponsored banner 468x60"
-            srcDoc={ADSTERRA_BANNER_468X60_SRCDOC}
+            src="/ad-banner-468x60.html"
             width={468}
             height={60}
             scrolling="no"
             frameBorder={0}
+            referrerPolicy="no-referrer-when-downgrade"
             className="w-[468px] h-[60px] shrink-0 border-0"
           />
         </div>
@@ -427,31 +403,6 @@ export function AdsterraBanner468x60() {
     </section>
   );
 }
-
-const ADSTERRA_BANNER_320X50_SRC = 'https://bicea.org/22/4f280ad27e8536001637c248de4bb84e';
-const ADSTERRA_BANNER_320X50_KEY = '4f280ad27e8536001637c248de4bb84e';
-
-const ADSTERRA_BANNER_320X50_SRCDOC = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<style>
-  html, body { margin: 0; padding: 0; overflow: hidden; background: transparent; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
-</style>
-</head>
-<body>
-<script type="text/javascript">
-  atOptions = {
-    'key' : '${ADSTERRA_BANNER_320X50_KEY}',
-    'format' : 'iframe',
-    'height' : 50,
-    'width' : 320,
-    'params' : {}
-  };
-</script>
-<script type="text/javascript" data-cfasync="false" src="${ADSTERRA_BANNER_320X50_SRC}"></script>
-</body>
-</html>`;
 
 export function AdsterraBanner320x50({ compact = false }: { compact?: boolean }) {
   const { siteSettings, view } = useApp();
@@ -471,11 +422,12 @@ export function AdsterraBanner320x50({ compact = false }: { compact?: boolean })
       <div className="w-full overflow-x-auto flex justify-center">
         <iframe
           title="Sponsored banner 320x50"
-          srcDoc={ADSTERRA_BANNER_320X50_SRCDOC}
+          src="/ad-banner-320x50.html"
           width={320}
           height={50}
           scrolling="no"
           frameBorder={0}
+          referrerPolicy="no-referrer-when-downgrade"
           className="w-[320px] h-[50px] shrink-0 border-0"
         />
       </div>
@@ -490,4 +442,5 @@ export function AdsterraBanner320x50({ compact = false }: { compact?: boolean })
     </section>
   );
 }
+
 

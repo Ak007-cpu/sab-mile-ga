@@ -29,6 +29,8 @@ export type PageView =
   | 'dashboard'
   | 'messages'
   | 'admin'
+  | 'games'
+  | 'software'
   | 'about'
   | 'contact'
   | 'privacy'
@@ -58,6 +60,16 @@ export const FIELD_LIMITS = {
   CHAT_MESSAGE_MAX: 1000,
   REPORT_DETAILS_MAX: 1000,
   BANNER_TITLE_MAX: 120,
+  DOWNLOAD_TITLE_MIN: 3,
+  DOWNLOAD_TITLE_MAX: 120,
+  DOWNLOAD_DESC_MIN: 10,
+  DOWNLOAD_DESC_MAX: 3000,
+  DOWNLOAD_CATEGORY_MAX: 60,
+  DOWNLOAD_VERSION_MAX: 40,
+  DOWNLOAD_SIZE_MAX: 40,
+  DOWNLOAD_DEVELOPER_MAX: 80,
+  DOWNLOAD_URL_MAX: 1000,
+  DOWNLOAD_FILENAME_MAX: 160,
 } as const;
 
 export const BOOTSTRAP_ADMIN_EMAIL = 'imran007khi@gmail.com';
@@ -328,3 +340,62 @@ export interface SiteStat {
   count: number;
   updatedAt?: unknown;
 }
+
+export type DownloadType = 'game' | 'software';
+
+export type DownloadPlatform = 'Android' | 'Windows' | 'Mac' | 'Linux' | 'Cross-Platform';
+
+export const DOWNLOAD_PLATFORMS: DownloadPlatform[] = [
+  'Android',
+  'Windows',
+  'Mac',
+  'Linux',
+  'Cross-Platform',
+];
+
+export const GAME_CATEGORIES: string[] = [
+  'Action',
+  'Racing',
+  'Sports',
+  'Puzzle',
+  'Arcade',
+  'Adventure',
+  'Strategy',
+  'Simulation',
+  'Multiplayer',
+  'Other',
+];
+
+export const SOFTWARE_CATEGORIES: string[] = [
+  'Utilities',
+  'Office & PDF',
+  'Browser',
+  'Antivirus & Security',
+  'Media & Video',
+  'Graphics & Design',
+  'Developer Tools',
+  'Communication',
+  'System Tools',
+  'Other',
+];
+
+export interface DownloadItem {
+  id: string;
+  type: DownloadType;
+  title: string;
+  description: string;
+  category: string;
+  platform: DownloadPlatform;
+  version?: string;
+  fileSize?: string;
+  developer?: string;
+  thumbnailUrl?: string;
+  downloadUrl: string;
+  fileName?: string;
+  isActive: boolean;
+  featured: boolean;
+  downloadsCount: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+

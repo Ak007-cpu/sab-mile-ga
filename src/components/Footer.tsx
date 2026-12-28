@@ -60,8 +60,18 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3">Company &amp; Legal</h3>
+            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3">Company &amp; Downloads</h3>
             <ul className="space-y-2 text-xs text-slate-600">
+              <li>
+                <button type="button" onClick={() => navigate('games')} className="font-semibold text-emerald-800 hover:underline">
+                  {t('navGames')} Download Hub
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => navigate('software')} className="font-semibold text-sky-800 hover:underline">
+                  {t('navSoftware')} Download Hub
+                </button>
+              </li>
               <li>
                 <button type="button" onClick={() => navigate('about')} className="hover:text-emerald-800 hover:underline">
                   {t('footerAbout')}

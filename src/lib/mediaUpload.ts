@@ -393,3 +393,90 @@ export async function deleteAdminApkFile(apkUrl: string): Promise<void> {
     headers: { Authorization: `Bearer ${idToken}` },
   });
 }
+
+export interface UploadedDownloadInfo {
+  url: string;
+  storedFileName: string;
+  originalName: string;
+  sizeBytes: number;
+  sizeLabel: string;
+}
+
+const ALLOWED_DOWNLOAD_FILE_EXTS = new Set([
+  '.apk',
+  '.zip',
+  '.rar',
+  '.7z',
+  '.exe',
+  '.msi',
+  '.dmg',
+  '.deb',
+  '.pdf',
+  '.tar',
+  '.gz',
+]);
+
+export async function uploadAdminDownloadFile(
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<UploadedDownloadInfo> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Administrator sign-in is required.');
+  }
+  const lowerName = file.name.toLowerCase();
+  const dotIdx = lowerName.lastIndexOf('.');
+  const ext = dotIdx >= 0 ? lowerName.slice(dotIdx) : '';
+  if (!ALLOWED_DOWNLOAD_FILE_EXTS.has(ext)) {
+    throw new Error('Allowed formats: .apk, .zip, .rar, .7z, .exe, .msi, .dmg, .deb, .pdf, .tar, .gz');
+  }
+  if (file.size > 200 * 1024 * 1024) {
+    throw new Error('File size must be 200 MB or less. For larger files, paste a Google Drive or MediaFire link.');
+  }
+
+  const idToken = await user.getIdToken();
+  const formData = new FormData();
+  formData.append('file', file);
+
+  return new Promise<UploadedDownloadInfo>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/admin/upload-download');
+    xhr.setRequestHeader('Authorization', `Bearer ${idToken}`);
+
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && onProgress) {
+        onProgress(Math.min(99, Math.round((evt.loaded / evt.total) * 100)));
+      }
+    };
+
+    xhr.onload = () => {
+      try {
+        const parsed = JSON.parse(xhr.responseText || '{}') as UploadedDownloadInfo & { error?: string };
+        if (xhr.status >= 200 && xhr.status < 300 && parsed.url) {
+          onProgress?.(100);
+          resolve(parsed);
+        } else {
+          reject(new Error(parsed.error || 'File upload failed.'));
+        }
+      } catch {
+        reject(new Error('Invalid server response during file upload.'));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error('Network error while uploading file.'));
+    xhr.send(formData);
+  });
+}
+
+export async function deleteAdminDownloadFile(downloadUrl: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !downloadUrl.startsWith('/api/downloads/file/')) return;
+  const filename = downloadUrl.replace('/api/downloads/file/', '').split('?')[0];
+  if (!filename) return;
+  const idToken = await user.getIdToken();
+  await fetch(`/api/admin/download/${encodeURIComponent(filename)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+}
+

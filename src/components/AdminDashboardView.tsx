@@ -15,6 +15,7 @@ import {
   ExternalLink,
   Eye,
   FolderKanban,
+  Gamepad2,
   ImagePlus,
   LayoutDashboard,
   Link2,
@@ -53,6 +54,7 @@ import { copyTextToClipboard, getAdShareUrl, getWhatsAppShareUrl } from '../lib/
 import { BrandLogo } from './BrandLogo';
 import { CategorySpecsFields, sanitizeAdDetails } from './CategorySpecsFields';
 import { AdminDemoTab } from './AdminDemoTab';
+import { AdminDownloadsTab } from './AdminDownloadsTab';
 import { AdminPaidFeaturedTab } from './AdminPaidFeaturedTab';
 import { AdminSliderImagesCard } from './AdminSliderImagesCard';
 import { isValidGaMeasurementId, normalizeGaMeasurementId } from './GoogleAnalyticsManager';
@@ -79,6 +81,7 @@ import {
   subscribeAllBannersAdmin,
   subscribeAllCategoriesAdmin,
   subscribeAllDemoAdsAdmin,
+  subscribeAllDownloadsAdmin,
   subscribeAllPaidFeaturedAdsAdmin,
   subscribeAllUsersAdmin,
   subscribeReportsAdmin,
@@ -94,13 +97,24 @@ import {
   type Banner,
   type Category,
   type DemoAdvertisement,
+  type DownloadItem,
   type PaidFeaturedAd,
   type Report,
   type SiteStat,
   type UserPublic,
 } from '../types/marketplace';
 
-type AdminTab = 'overview' | 'ads' | 'paid' | 'demo' | 'users' | 'categories' | 'reports' | 'banners' | 'apk';
+type AdminTab =
+  | 'overview'
+  | 'ads'
+  | 'paid'
+  | 'demo'
+  | 'downloads'
+  | 'users'
+  | 'categories'
+  | 'reports'
+  | 'banners'
+  | 'apk';
 
 export function AdminDashboardView() {
   const { authReady, firebaseUser, userProfile, isAdmin, siteSettings, handleLogout, refreshProfile, notify } = useApp();
@@ -116,6 +130,7 @@ export function AdminDashboardView() {
   const [allAds, setAllAds] = useState<Advertisement[]>([]);
   const [allPaidAds, setAllPaidAds] = useState<PaidFeaturedAd[]>([]);
   const [allDemoAds, setAllDemoAds] = useState<DemoAdvertisement[]>([]);
+  const [allDownloads, setAllDownloads] = useState<DownloadItem[]>([]);
   const [allUsers, setAllUsers] = useState<UserPublic[]>([]);
   const [adminCats, setAdminCats] = useState<Category[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
@@ -300,6 +315,7 @@ export function AdminDashboardView() {
     const u1 = subscribeAllAdsAdmin(setAllAds);
     const uPaid = subscribeAllPaidFeaturedAdsAdmin(setAllPaidAds);
     const uDemo = subscribeAllDemoAdsAdmin(setAllDemoAds);
+    const uDownloads = subscribeAllDownloadsAdmin(setAllDownloads);
     const u2 = subscribeAllUsersAdmin(setAllUsers);
     const u3 = subscribeAllCategoriesAdmin(setAdminCats);
     const u4 = subscribeReportsAdmin(setReports);
@@ -311,6 +327,7 @@ export function AdminDashboardView() {
       u1();
       uPaid();
       uDemo();
+      uDownloads();
       u2();
       u3();
       u4();
@@ -1127,6 +1144,7 @@ export function AdminDashboardView() {
             { key: 'ads', label: `Ads (${stats.pendingAds} Pending)`, icon: Activity },
             { key: 'paid', label: `Paid Featured (${allPaidAds.length})`, icon: Crown },
             { key: 'demo', label: `Demo Listings (${allDemoAds.length})`, icon: Database },
+            { key: 'downloads', label: `Games & Software (${allDownloads.length})`, icon: Gamepad2 },
             { key: 'users', label: `Users (${stats.totalUsers})`, icon: Users },
             { key: 'categories', label: 'Categories', icon: FolderKanban },
             { key: 'reports', label: `Reports (${stats.reportedAds})`, icon: AlertTriangle },
@@ -1465,6 +1483,16 @@ export function AdminDashboardView() {
           demoAds={allDemoAds}
           categories={adminCats}
           siteSettings={siteSettings}
+          notify={notify}
+        />
+      )}
+
+      {/* TAB: GAMES & SOFTWARE DOWNLOADS */}
+      {tab === 'downloads' && (
+        <AdminDownloadsTab
+          adminUid={firebaseUser.uid}
+          adminName={adminName}
+          items={allDownloads}
           notify={notify}
         />
       )}
