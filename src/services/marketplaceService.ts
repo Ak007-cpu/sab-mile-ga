@@ -2317,4 +2317,242 @@ export async function incrementDownloadCount(itemId: string): Promise<void> {
   }
 }
 
+// --- City-Wise Web Push Subscriptions & News Alerts ---
 
+export async function savePushSubscription(input: {
+  id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  city: string;
+  isActive: boolean;
+}): Promise<void> {
+  const path = `push_subscriptions/${input.id}`;
+  const cleanCity = clampStr(input.city, FIELD_LIMITS.CITY_MAX) || 'All Pakistan';
+  const cleanEndpoint = clampStr(input.endpoint, 1000);
+  const cleanP256dh = clampStr(input.p256dh, 200);
+  const cleanAuth = clampStr(input.auth, 100);
+
+  if (!/^sub_[a-f0-9]{24,48}$/.test(input.id)) {
+    throw new Error('Invalid subscription ID.');
+  }
+  if (!cleanEndpoint.startsWith('https://')) {
+    throw new Error('Push endpoint must use https://.');
+  }
+
+  try {
+    await updateDoc(doc(db, 'push_subscriptions', input.id), {
+      city: cleanCity,
+      isActive: Boolean(input.isActive),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    try {
+      await setDoc(doc(db, 'push_subscriptions', input.id), {
+        id: input.id,
+        endpoint: cleanEndpoint,
+        p256dh: cleanP256dh,
+        auth: cleanAuth,
+        city: cleanCity,
+        isActive: Boolean(input.isActive),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  }
+}
+
+export async function updatePushSubscriptionStatus(
+  subId: string,
+  updates: { city: string; isActive: boolean }
+): Promise<void> {
+  const path = `push_subscriptions/${subId}`;
+  try {
+    await updateDoc(doc(db, 'push_subscriptions', subId), {
+      city: clampStr(updates.city, FIELD_LIMITS.CITY_MAX) || 'All Pakistan',
+      isActive: Boolean(updates.isActive),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export function subscribeAllPushSubscriptionsAdmin(
+  onData: (rows: Array<{ id: string; city: string; isActive: boolean; endpoint: string }>) => void
+): Unsubscribe {
+  const q = query(collection(db, 'push_subscriptions'), limit(500));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(
+        snap.docs.map((d) => {
+          const data = d.data() as {
+            id?: string;
+            city?: string;
+            isActive?: boolean;
+            endpoint?: string;
+          };
+          return {
+            id: data.id || d.id,
+            city: data.city || 'All Pakistan',
+            isActive: data.isActive !== false,
+            endpoint: data.endpoint || '',
+          };
+        })
+      );
+    },
+    () => {
+      onData([]);
+    }
+  );
+}
+
+export async function adminDeletePushSubscription(subId: string): Promise<void> {
+  const path = `push_subscriptions/${subId}`;
+  try {
+    await deleteDoc(doc(db, 'push_subscriptions', subId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribePublicNewsAlerts(
+  onData: (
+    alerts: Array<{
+      id: string;
+      title: string;
+      body: string;
+      city: string;
+      url?: string;
+      iconUrl?: string;
+      sentCount: number;
+      failedCount: number;
+      createdAt?: unknown;
+    }>
+  ) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'news_alerts'),
+    where('sentCount', '>=', 0),
+    orderBy('sentCount', 'asc'),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => {
+          const data = d.data() as {
+            id?: string;
+            title?: string;
+            body?: string;
+            city?: string;
+            url?: string;
+            iconUrl?: string;
+            sentCount?: number;
+            failedCount?: number;
+            createdAt?: { toMillis?: () => number };
+          };
+          return {
+            id: data.id || d.id,
+            title: data.title || 'News Alert',
+            body: data.body || '',
+            city: data.city || 'All Pakistan',
+            url: data.url,
+            iconUrl: data.iconUrl,
+            sentCount: Number(data.sentCount) || 0,
+            failedCount: Number(data.failedCount) || 0,
+            createdAt: data.createdAt,
+          };
+        })
+        .sort((a, b) => {
+          const aTime = (a.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+          const bTime = (b.createdAt as { toMillis?: () => number })?.toMillis?.() ?? 0;
+          return bTime - aTime;
+        });
+      onData(list);
+    },
+    () => {
+      onData([]);
+    }
+  );
+}
+
+export async function adminCreateNewsAlert(
+  adminUid: string,
+  adminName: string,
+  input: {
+    title: string;
+    body: string;
+    city: string;
+    url?: string;
+    iconUrl?: string;
+    sentCount: number;
+    failedCount: number;
+  }
+): Promise<string> {
+  const id = makeSafeId('alert');
+  const path = `news_alerts/${id}`;
+  const payload: Record<string, unknown> = {
+    id,
+    title: clampStr(input.title, 100),
+    body: clampStr(input.body, 300),
+    city: clampStr(input.city, FIELD_LIMITS.CITY_MAX) || 'All Pakistan',
+    sentCount: Math.max(0, Math.min(1_000_000, Math.round(input.sentCount))),
+    failedCount: Math.max(0, Math.min(1_000_000, Math.round(input.failedCount))),
+    createdAt: serverTimestamp(),
+  };
+  const cleanUrl = (input.url || '').trim();
+  if (cleanUrl && (cleanUrl.startsWith('/') || cleanUrl.startsWith('https://'))) {
+    payload.url = clampStr(cleanUrl, FIELD_LIMITS.URL_MAX);
+  }
+  const cleanIcon = (input.iconUrl || '').trim();
+  if (
+    cleanIcon &&
+    (cleanIcon.startsWith('/api/media/') ||
+      cleanIcon.startsWith('/uploads/') ||
+      cleanIcon.startsWith('/assets/') ||
+      cleanIcon.startsWith('https://'))
+  ) {
+    payload.iconUrl = clampStr(cleanIcon, FIELD_LIMITS.URL_MAX);
+  }
+  try {
+    await setDoc(doc(db, 'news_alerts', id), payload);
+    await logActivity(
+      adminUid,
+      adminName,
+      'news_alert_sent',
+      'news_alerts',
+      id,
+      `Sent news alert to ${payload.city}: "${payload.title}"`
+    );
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+    return id;
+  }
+}
+
+export async function adminDeleteNewsAlert(
+  adminUid: string,
+  adminName: string,
+  alertId: string
+): Promise<void> {
+  const path = `news_alerts/${alertId}`;
+  try {
+    await deleteDoc(doc(db, 'news_alerts', alertId));
+    await logActivity(
+      adminUid,
+      adminName,
+      'news_alert_deleted',
+      'news_alerts',
+      alertId,
+      `Deleted news alert ${alertId}`
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

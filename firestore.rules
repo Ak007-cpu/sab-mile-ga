@@ -249,6 +249,7 @@ service cloud.firestore {
           'adsterraSmartlinkEnabled', 'adsterraSmartlinkUrl',
           'infolinksEnabled', 'infolinksPid', 'infolinksWsid',
           'gaEnabled', 'gaMeasurementId',
+          'newsAlertsEnabled', 'newsAlertsTitle', 'newsAlertsIconUrl',
           'updatedAt'
         ]) &&
         data.siteName is string && data.siteName.size() >= 2 && data.siteName.size() <= 80 &&
@@ -289,6 +290,9 @@ service cloud.firestore {
         (!('infolinksWsid' in data) || (data.infolinksWsid is string && data.infolinksWsid.size() <= 10 && data.infolinksWsid.matches('^[0-9]{0,10}$'))) &&
         (!('gaEnabled' in data) || data.gaEnabled is bool) &&
         (!('gaMeasurementId' in data) || (data.gaMeasurementId is string && data.gaMeasurementId.size() <= 32 && data.gaMeasurementId.matches('^(|G-[A-Z0-9]{4,20})$'))) &&
+        (!('newsAlertsEnabled' in data) || data.newsAlertsEnabled is bool) &&
+        (!('newsAlertsTitle' in data) || (data.newsAlertsTitle is string && data.newsAlertsTitle.size() <= 80)) &&
+        (!('newsAlertsIconUrl' in data) || (data.newsAlertsIconUrl is string && data.newsAlertsIconUrl.size() <= 600 && (data.newsAlertsIconUrl == '' || data.newsAlertsIconUrl.matches('^(/api/media/|/uploads/|/assets/|https://).*')))) &&
         data.updatedAt is timestamp;
     }
 
@@ -435,6 +439,37 @@ service cloud.firestore {
         data.downloadsCount is number && data.downloadsCount >= 0 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidSubId(id) {
+      return id is string && id.matches('^sub_[a-f0-9]{24,48}$');
+    }
+
+    function isValidPushSubscription(data) {
+      return data.keys().hasAll(['id', 'endpoint', 'p256dh', 'auth', 'city', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'endpoint', 'p256dh', 'auth', 'city', 'isActive', 'createdAt', 'updatedAt']) &&
+        isValidSubId(data.id) &&
+        data.endpoint is string && data.endpoint.size() >= 15 && data.endpoint.size() <= 1000 && data.endpoint.matches('^https://.*') &&
+        data.p256dh is string && data.p256dh.size() >= 10 && data.p256dh.size() <= 200 &&
+        data.auth is string && data.auth.size() >= 6 && data.auth.size() <= 100 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNewsAlert(data) {
+      return data.keys().hasAll(['id', 'title', 'body', 'city', 'sentCount', 'failedCount', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'title', 'body', 'city', 'url', 'iconUrl', 'sentCount', 'failedCount', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+        data.body is string && data.body.size() >= 2 && data.body.size() <= 300 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
+        (!('url' in data) || (data.url is string && data.url.size() <= 600 && (data.url == '' || data.url.matches('^(/|https://).*')))) &&
+        (!('iconUrl' in data) || (data.iconUrl is string && data.iconUrl.size() <= 600 && (data.iconUrl == '' || data.iconUrl.matches('^(/api/media/|/uploads/|/assets/|https://).*')))) &&
+        data.sentCount is number && data.sentCount >= 0 && data.sentCount <= 1000000 &&
+        data.failedCount is number && data.failedCount >= 0 && data.failedCount <= 1000000 &&
+        data.createdAt is timestamp;
     }
 
     // --- Collection Rules ---
@@ -912,6 +947,54 @@ service cloud.firestore {
       );
 
       allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // 15. City-Wise Web Push Subscriptions (Admin-only reads/deletes to protect device endpoints)
+    match /push_subscriptions/{subId} {
+      allow get: if isValidId(subId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(subId) &&
+        isValidSubId(subId) &&
+        isValidPushSubscription(incoming()) &&
+        incoming().id == subId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(subId) &&
+        isValidSubId(subId) &&
+        isValidPushSubscription(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            incoming().endpoint == existing().endpoint &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['city', 'isActive', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(subId) && isAdmin();
+    }
+
+    // 16. Published News Alerts Feed (Public read, Admin-only write)
+    match /news_alerts/{alertId} {
+      allow get: if isValidId(alertId);
+      allow list: if existing().sentCount >= 0 || isAdmin();
+
+      allow create: if isValidId(alertId) &&
+        isAdmin() &&
+        isValidNewsAlert(incoming()) &&
+        incoming().id == alertId &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(alertId) &&
+        isAdmin() &&
+        isValidNewsAlert(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if isValidId(alertId) && isAdmin();
     }
   }
 }

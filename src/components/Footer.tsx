@@ -73,6 +73,11 @@ export function Footer() {
                 </button>
               </li>
               <li>
+                <button type="button" onClick={() => navigate('alerts')} className="font-semibold text-emerald-700 hover:underline">
+                  {lang === 'ur' ? 'شہر وار نیوز الرٹس' : 'News Alerts'}
+                </button>
+              </li>
+              <li>
                 <button type="button" onClick={() => navigate('about')} className="hover:text-emerald-800 hover:underline">
                   {t('footerAbout')}
                 </button>

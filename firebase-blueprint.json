@@ -687,6 +687,18 @@
           "maxLength": 32,
           "pattern": "^(|G-[A-Z0-9]{4,20})$"
         },
+        "newsAlertsEnabled": {
+          "type": "boolean"
+        },
+        "newsAlertsTitle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "newsAlertsIconUrl": {
+          "type": "string",
+          "maxLength": 600,
+          "pattern": "^(|(/api/media/|/uploads/|/assets/|https://).*)$"
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
@@ -1150,6 +1162,101 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PushSubscription": {
+      "title": "PushSubscription",
+      "description": "City-tagged Web Push subscription stored privately for admin-only news alert delivery.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 28,
+          "maxLength": 64,
+          "pattern": "^sub_[a-f0-9]{24,48}$"
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 15,
+          "maxLength": 1000,
+          "pattern": "^https://.*"
+        },
+        "p256dh": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 200
+        },
+        "auth": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 100
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "endpoint", "p256dh", "auth", "city", "isActive", "createdAt", "updatedAt"]
+    },
+    "NewsAlert": {
+      "title": "NewsAlert",
+      "description": "Published city-wise news alert sent via Web Push and shown on the public /alerts feed.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 600,
+          "pattern": "^(|(/|https://).*)$"
+        },
+        "iconUrl": {
+          "type": "string",
+          "maxLength": 600,
+          "pattern": "^(|(/api/media/|/uploads/|/assets/|https://).*)$"
+        },
+        "sentCount": {
+          "type": "number"
+        },
+        "failedCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "title", "body", "city", "sentCount", "failedCount", "createdAt"]
     }
   },
   "firestore": {
@@ -1220,6 +1327,14 @@
     "/downloads/{itemId}": {
       "schema": { "$ref": "#/entities/DownloadItem" },
       "description": "Publicly downloadable games and software items uploaded and managed by administrators."
+    },
+    "/push_subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/PushSubscription" },
+      "description": "Private city-tagged Web Push endpoints readable and deletable only by administrators."
+    },
+    "/news_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/NewsAlert" },
+      "description": "Public history of city-wise news alerts published by administrators."
     }
   }
 }

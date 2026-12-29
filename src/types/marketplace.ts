@@ -32,6 +32,7 @@ export type PageView =
   | 'games'
   | 'software'
   | 'property-bot'
+  | 'alerts'
   | 'about'
   | 'contact'
   | 'privacy'
@@ -322,6 +323,9 @@ export interface WebsiteSettings {
   infolinksWsid?: string;
   gaEnabled?: boolean;
   gaMeasurementId?: string;
+  newsAlertsEnabled?: boolean;
+  newsAlertsTitle?: string;
+  newsAlertsIconUrl?: string;
   updatedAt?: unknown;
 }
 
@@ -400,3 +404,46 @@ export interface DownloadItem {
   updatedAt?: unknown;
 }
 
+export const NEWS_ALERT_CITIES: string[] = [
+  'All Pakistan',
+  'Karachi',
+  'Lahore',
+  'Islamabad',
+  'Rawalpindi',
+  'Peshawar',
+  'Quetta',
+  'Faisalabad',
+  'Multan',
+  'Hyderabad',
+  'Gujranwala',
+  'Sialkot',
+  'Sukkur',
+  'Bahawalpur',
+  'Sargodha',
+  'Abbottabad',
+  'Mardan',
+  'Larkana',
+];
+
+export interface PushSubscriptionRecord {
+  id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  city: string;
+  isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface NewsAlert {
+  id: string;
+  title: string;
+  body: string;
+  city: string;
+  url?: string;
+  iconUrl?: string;
+  sentCount: number;
+  failedCount: number;
+  createdAt?: unknown;
+}

@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Ban,
   BarChart3,
+  Bell,
   Check,
   CheckCircle2,
   Copy,
@@ -55,6 +56,7 @@ import { BrandLogo } from './BrandLogo';
 import { CategorySpecsFields, sanitizeAdDetails } from './CategorySpecsFields';
 import { AdminDemoTab } from './AdminDemoTab';
 import { AdminDownloadsTab } from './AdminDownloadsTab';
+import { AdminNewsAlertsTab } from './AdminNewsAlertsTab';
 import { AdminPaidFeaturedTab } from './AdminPaidFeaturedTab';
 import { AdminSliderImagesCard } from './AdminSliderImagesCard';
 import { isValidGaMeasurementId, normalizeGaMeasurementId } from './GoogleAnalyticsManager';
@@ -109,6 +111,7 @@ type AdminTab =
   | 'paid'
   | 'demo'
   | 'downloads'
+  | 'alerts'
   | 'users'
   | 'categories'
   | 'reports'
@@ -1144,6 +1147,7 @@ export function AdminDashboardView() {
             { key: 'paid', label: `Paid Featured (${allPaidAds.length})`, icon: Crown },
             { key: 'demo', label: `Demo Listings (${allDemoAds.length})`, icon: Database },
             { key: 'downloads', label: `Games & Software (${allDownloads.length})`, icon: Gamepad2 },
+            { key: 'alerts', label: 'News Alerts', icon: Bell },
             { key: 'users', label: `Users (${stats.totalUsers})`, icon: Users },
             { key: 'categories', label: 'Categories', icon: FolderKanban },
             { key: 'reports', label: `Reports (${stats.reportedAds})`, icon: AlertTriangle },
@@ -1492,6 +1496,16 @@ export function AdminDashboardView() {
           adminUid={firebaseUser.uid}
           adminName={adminName}
           items={allDownloads}
+          notify={notify}
+        />
+      )}
+
+      {/* TAB: NEWS ALERTS (CITY-WISE WEB PUSH) */}
+      {tab === 'alerts' && (
+        <AdminNewsAlertsTab
+          adminUid={firebaseUser.uid}
+          adminName={adminName}
+          siteSettings={siteSettings}
           notify={notify}
         />
       )}

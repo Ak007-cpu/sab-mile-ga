@@ -12,6 +12,7 @@ import { Footer, StaticInfoView } from './components/Footer';
 import { Header } from './components/Header';
 import { HomeView } from './components/HomeView';
 import { MessagesView } from './components/MessagesView';
+import { NewsAlertsView } from './components/NewsAlertsView';
 import { PostAdView } from './components/PostAdView';
 import { PropertyRateChatbot } from './components/PropertyRateChatbot';
 import { UserDashboardView } from './components/UserDashboardView';
@@ -57,6 +58,16 @@ function MarketplaceShell() {
         <AdsterraManager />
         <GoogleAnalyticsManager />
         <PropertyRateChatbot mode="fullscreen" />
+        <ToastShelf />
+      </div>
+    );
+  }
+
+  if (view === 'alerts') {
+    return (
+      <div className="min-h-[100dvh] bg-slate-50 text-slate-900">
+        <GoogleAnalyticsManager />
+        <NewsAlertsView />
         <ToastShelf />
       </div>
     );

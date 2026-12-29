@@ -6,6 +6,7 @@ import multer from 'multer';
 import dotenv from 'dotenv';
 import sharp from 'sharp';
 import { GoogleGenAI } from '@google/genai';
+import { generateVAPIDKeys, sendNotification, setVapidDetails } from 'web-push';
 
 dotenv.config();
 
@@ -1288,6 +1289,418 @@ app.get('/property-bot-sw.js', (_req, res) => {
     .sendFile(filePath);
 });
 
+// ============================================================
+// City-Wise News Alerts Web Push (Standalone /alerts App)
+// ============================================================
+
+let cachedNewsAlertsBranding: { title: string; iconUrl: string; fetchedAt: number } | null = null;
+
+function isSafeServerAlertIcon(raw?: string | null): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 600) return false;
+  if (
+    (trimmed.startsWith('/api/media/') ||
+      trimmed.startsWith('/uploads/') ||
+      trimmed.startsWith('/assets/')) &&
+    !trimmed.includes('..')
+  ) {
+    return true;
+  }
+  if (!trimmed.startsWith('https://')) return false;
+  try {
+    return new URL(trimmed).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+async function fetchActiveNewsAlertsBranding(): Promise<{ title: string; iconUrl: string }> {
+  if (cachedNewsAlertsBranding && Date.now() - cachedNewsAlertsBranding.fetchedAt < 30_000) {
+    return {
+      title: cachedNewsAlertsBranding.title,
+      iconUrl: cachedNewsAlertsBranding.iconUrl,
+    };
+  }
+  const fallback = { title: 'SAB MILE GA News Alerts', iconUrl: DEFAULT_LOGO_PATH };
+  if (!firebaseProjectId || !firebaseDatabaseId) return fallback;
+  try {
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      firebaseProjectId
+    )}/databases/${encodeURIComponent(firebaseDatabaseId)}/documents/settings/site`;
+    const resp = await fetch(url, { signal: AbortSignal.timeout(1500) });
+    if (!resp.ok) return fallback;
+    const doc = (await resp.json()) as {
+      fields?: {
+        newsAlertsTitle?: { stringValue?: string };
+        newsAlertsIconUrl?: { stringValue?: string };
+      };
+    };
+    const rawTitle = (doc.fields?.newsAlertsTitle?.stringValue || '').trim().slice(0, 80);
+    const rawIcon = (doc.fields?.newsAlertsIconUrl?.stringValue || '').trim();
+    const resolved = {
+      title: rawTitle || fallback.title,
+      iconUrl: isSafeServerAlertIcon(rawIcon) ? rawIcon : fallback.iconUrl,
+    };
+    cachedNewsAlertsBranding = { ...resolved, fetchedAt: Date.now() };
+    return resolved;
+  } catch {
+    return cachedNewsAlertsBranding
+      ? { title: cachedNewsAlertsBranding.title, iconUrl: cachedNewsAlertsBranding.iconUrl }
+      : fallback;
+  }
+}
+
+function injectNewsAlertsMetaTags(
+  html: string,
+  origin: string,
+  branding: { title: string; iconUrl: string }
+): string {
+  const safeOrigin = escapeXml(origin.replace(/\/+$/, ''));
+  const absIcon = /^https?:\/\//i.test(branding.iconUrl)
+    ? branding.iconUrl
+    : `${origin.replace(/\/+$/, '')}${branding.iconUrl.startsWith('/') ? '' : '/'}${branding.iconUrl}`;
+  const safeIcon = escapeHtml(absIcon);
+  const safeTitle = escapeHtml(branding.title);
+  const pageUrl = `${safeOrigin}/alerts`;
+  const description =
+    'Subscribe to free city-wise mobile news alerts for Karachi, Lahore, Islamabad, Peshawar, and all Pakistan.';
+  const mime = guessIconMimeType(branding.iconUrl);
+
+  return html
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+    .replace(
+      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="description" content="${description}" />`
+    )
+    .replace(
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+      `<link rel="canonical" href="${pageUrl}" />`
+    )
+    .replace(
+      /<link\s+rel="manifest"\s+href="[^"]*"\s*\/?>/i,
+      `<link rel="manifest" href="/news-alerts.webmanifest" />`
+    )
+    .replace(
+      /<link\s+rel="icon"[^>]*\/?>/i,
+      `<link rel="icon" type="${mime}" href="${safeIcon}" />`
+    )
+    .replace(
+      /<link\s+rel="apple-touch-icon"[^>]*\/?>/i,
+      `<link rel="apple-touch-icon" href="${safeIcon}" />`
+    )
+    .replace(
+      /<meta\s+name="theme-color"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="theme-color" content="#0f766e" />`
+    )
+    .replace(
+      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:url" content="${pageUrl}" />`
+    )
+    .replace(
+      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:title" content="${safeTitle}" />`
+    )
+    .replace(
+      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:description" content="${description}" />`
+    )
+    .replace(
+      /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:image" content="${safeIcon}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:title" content="${safeTitle}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:description" content="${description}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:image" content="${safeIcon}" />`
+    );
+}
+
+app.get('/news-alerts.webmanifest', async (req, res) => {
+  const origin = resolvePublicOrigin(req).replace(/\/+$/, '');
+  const branding = await fetchActiveNewsAlertsBranding();
+  const absIcon = /^https?:\/\//i.test(branding.iconUrl)
+    ? branding.iconUrl
+    : `${origin}${branding.iconUrl.startsWith('/') ? '' : '/'}${branding.iconUrl}`;
+  const mime = guessIconMimeType(branding.iconUrl);
+
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    id: '/alerts',
+    name: branding.title,
+    short_name: branding.title.slice(0, 12),
+    description: 'City-wise mobile news alerts for Karachi, Lahore, Islamabad, Peshawar, and Pakistan.',
+    start_url: '/alerts',
+    scope: '/alerts',
+    display: 'standalone',
+    orientation: 'portrait',
+    background_color: '#f8fafc',
+    theme_color: '#0f766e',
+    icons: [
+      { src: absIcon, sizes: '192x192', type: mime, purpose: 'any' },
+      { src: absIcon, sizes: '512x512', type: mime, purpose: 'any' },
+    ],
+  });
+});
+
+app.get('/news-alerts-sw.js', (_req, res) => {
+  const filePath = path.resolve(rootDir, 'public', 'news-alerts-sw.js');
+  if (!fs.existsSync(filePath)) {
+    res.status(404).send('Service worker not found');
+    return;
+  }
+  res
+    .status(200)
+    .set({
+      'Content-Type': 'application/javascript; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Service-Worker-Allowed': '/alerts',
+    })
+    .sendFile(filePath);
+});
+
+function getConfiguredVapidCredentials(): {
+  publicKey: string;
+  privateKey: string;
+  subject: string;
+} | null {
+  const publicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();
+  const privateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
+  const rawSubject = (process.env.VAPID_SUBJECT || '').trim();
+  if (
+    !publicKey ||
+    !privateKey ||
+    publicKey === 'MY_VAPID_PUBLIC_KEY' ||
+    privateKey === 'MY_VAPID_PRIVATE_KEY'
+  ) {
+    return null;
+  }
+  const subject = /^(mailto:|https:\/\/)/i.test(rawSubject)
+    ? rawSubject
+    : 'mailto:imran007khi@gmail.com';
+  return { publicKey, privateKey, subject };
+}
+
+app.get('/api/push/config', (_req, res) => {
+  const creds = getConfiguredVapidCredentials();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    configured: Boolean(creds),
+    publicKey: creds ? creds.publicKey : '',
+  });
+});
+
+app.post('/api/push/generate-keys', async (req, res) => {
+  const admin = await verifyAdminUser(req.headers.authorization);
+  if (!admin) {
+    res.status(403).json({ error: 'Administrator privileges required.' });
+    return;
+  }
+  const keys = generateVAPIDKeys();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    publicKey: keys.publicKey,
+    privateKey: keys.privateKey,
+    subject: 'mailto:imran007khi@gmail.com',
+  });
+});
+
+app.post('/api/push/send', async (req, res) => {
+  const admin = await verifyAdminUser(req.headers.authorization);
+  if (!admin) {
+    res.status(403).json({ error: 'Administrator privileges required to send news alerts.' });
+    return;
+  }
+
+  const creds = getConfiguredVapidCredentials();
+  if (!creds) {
+    res.status(503).json({
+      error:
+        'Web Push keys are not configured yet. Set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in your server environment variables.',
+    });
+    return;
+  }
+
+  const rawTitle = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+  const rawBody = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
+  const rawCity = typeof req.body?.city === 'string' ? req.body.city.trim() : 'All Pakistan';
+  const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '/alerts';
+  const rawIcon = typeof req.body?.iconUrl === 'string' ? req.body.iconUrl.trim() : '';
+
+  if (rawTitle.length < 2 || rawTitle.length > 100) {
+    res.status(400).json({ error: 'Alert title must be between 2 and 100 characters.' });
+    return;
+  }
+  if (rawBody.length < 2 || rawBody.length > 300) {
+    res.status(400).json({ error: 'Alert message must be between 2 and 300 characters.' });
+    return;
+  }
+  const city = rawCity.slice(0, 60) || 'All Pakistan';
+  let targetUrl = '/alerts';
+  if (rawUrl) {
+    if (rawUrl.startsWith('/') && !rawUrl.startsWith('//') && rawUrl.length <= 600) {
+      targetUrl = rawUrl;
+    } else if (rawUrl.startsWith('https://') && rawUrl.length <= 600) {
+      try {
+        if (new URL(rawUrl).protocol === 'https:') targetUrl = rawUrl;
+      } catch {
+        res.status(400).json({ error: 'Alert link must be a valid relative path or https:// URL.' });
+        return;
+      }
+    } else {
+      res.status(400).json({ error: 'Alert link must be a valid relative path or https:// URL.' });
+      return;
+    }
+  }
+
+  const branding = await fetchActiveNewsAlertsBranding();
+  const origin = resolvePublicOrigin(req).replace(/\/+$/, '');
+  const chosenIcon = isSafeServerAlertIcon(rawIcon) ? rawIcon : branding.iconUrl;
+  const absIcon = /^https?:\/\//i.test(chosenIcon)
+    ? chosenIcon
+    : `${origin}${chosenIcon.startsWith('/') ? '' : '/'}${chosenIcon}`;
+
+  if (!firebaseProjectId || !firebaseDatabaseId) {
+    res.status(503).json({ error: 'Database configuration missing on server.' });
+    return;
+  }
+
+  try {
+    setVapidDetails(creds.subject, creds.publicKey, creds.privateKey);
+  } catch {
+    res.status(503).json({
+      error: 'VAPID keys on server are invalid. Please generate a fresh keypair and update env vars.',
+    });
+    return;
+  }
+
+  interface SubTarget {
+    id: string;
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+  }
+
+  const targets: SubTarget[] = [];
+  let pageToken = '';
+  try {
+    for (let page = 0; page < 10; page++) {
+      const listUrl = new URL(
+        `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+          firebaseProjectId
+        )}/databases/${encodeURIComponent(firebaseDatabaseId)}/documents/push_subscriptions`
+      );
+      listUrl.searchParams.set('pageSize', '200');
+      if (pageToken) listUrl.searchParams.set('pageToken', pageToken);
+
+      const fsResp = await fetch(listUrl.toString(), {
+        headers: { Authorization: `Bearer ${admin.idToken}` },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!fsResp.ok) {
+        res.status(502).json({ error: 'Could not read push subscribers from database.' });
+        return;
+      }
+      const fsData = (await fsResp.json()) as {
+        documents?: Array<{
+          name?: string;
+          fields?: {
+            id?: { stringValue?: string };
+            endpoint?: { stringValue?: string };
+            p256dh?: { stringValue?: string };
+            auth?: { stringValue?: string };
+            city?: { stringValue?: string };
+            isActive?: { booleanValue?: boolean };
+          };
+        }>;
+        nextPageToken?: string;
+      };
+      for (const doc of fsData.documents || []) {
+        const f = doc.fields;
+        if (!f || f.isActive?.booleanValue === false) continue;
+        const subCity = (f.city?.stringValue || 'All Pakistan').trim();
+        if (
+          city !== 'All Pakistan' &&
+          subCity !== 'All Pakistan' &&
+          subCity.toLowerCase() !== city.toLowerCase()
+        ) {
+          continue;
+        }
+        const endpoint = (f.endpoint?.stringValue || '').trim();
+        const p256dh = (f.p256dh?.stringValue || '').trim();
+        const auth = (f.auth?.stringValue || '').trim();
+        const id = (f.id?.stringValue || doc.name?.split('/').pop() || '').trim();
+        if (endpoint.startsWith('https://') && p256dh && auth && /^sub_[a-f0-9]{24,48}$/.test(id)) {
+          targets.push({ id, endpoint, p256dh, auth });
+        }
+      }
+      if (!fsData.nextPageToken) break;
+      pageToken = fsData.nextPageToken;
+    }
+  } catch {
+    res.status(502).json({ error: 'Failed while loading subscribers from database.' });
+    return;
+  }
+
+  const payload = JSON.stringify({
+    title: rawTitle,
+    body: rawBody,
+    icon: absIcon,
+    badge: absIcon,
+    url: targetUrl,
+    tag: `smg-alert-${Date.now()}`,
+  });
+
+  let sent = 0;
+  let failed = 0;
+  const expiredIds: string[] = [];
+  const BATCH_SIZE = 20;
+
+  for (let i = 0; i < targets.length; i += BATCH_SIZE) {
+    const batch = targets.slice(i, i + BATCH_SIZE);
+    await Promise.all(
+      batch.map(async (sub) => {
+        try {
+          await sendNotification(
+            {
+              endpoint: sub.endpoint,
+              keys: { p256dh: sub.p256dh, auth: sub.auth },
+            },
+            payload,
+            { TTL: 86400 }
+          );
+          sent += 1;
+        } catch (err) {
+          failed += 1;
+          const statusCode = (err as { statusCode?: number })?.statusCode;
+          if (statusCode === 404 || statusCode === 410) {
+            expiredIds.push(sub.id);
+          }
+        }
+      })
+    );
+  }
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    totalTargeted: targets.length,
+    sent,
+    failed,
+    expiredIds,
+    iconUsed: absIcon,
+  });
+});
+
 let cachedSitemapXml: { xml: string; fetchedAt: number } | null = null;
 const STATIC_SITEMAP_CATEGORIES = [
   'mobiles-tablets',
@@ -1396,6 +1809,7 @@ app.get('/sitemap.xml', async (_req, res) => {
     { loc: `${origin}/games`, changefreq: 'daily', priority: '0.9' },
     { loc: `${origin}/software`, changefreq: 'daily', priority: '0.9' },
     { loc: `${origin}/property-bot`, changefreq: 'weekly', priority: '0.8' },
+    { loc: `${origin}/alerts`, changefreq: 'daily', priority: '0.8' },
     ...STATIC_SITEMAP_CATEGORIES.map((cat) => ({
       loc: `${origin}/category/${cat}`,
       changefreq: 'daily',
@@ -2092,6 +2506,19 @@ async function startServer() {
       }
     });
 
+    app.get(['/alerts', '/alerts/'], async (req, res, next) => {
+      try {
+        const rawHtml = fs.readFileSync(path.resolve(rootDir, 'index.html'), 'utf8');
+        const origin = resolvePublicOrigin(req);
+        const branding = await fetchActiveNewsAlertsBranding();
+        const withAlertsMeta = injectNewsAlertsMetaTags(rawHtml, origin, branding);
+        const transformed = await vite.transformIndexHtml(req.originalUrl, withAlertsMeta);
+        res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(transformed);
+      } catch {
+        next();
+      }
+    });
+
     app.get('/ad/:adId', async (req, res, next) => {
       try {
         const adId = req.params.adId || '';
@@ -2143,6 +2570,13 @@ async function startServer() {
       const origin = resolvePublicOrigin(req);
       const withBotMeta = injectPropertyBotMetaTags(baseHtml, origin);
       res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(withBotMeta);
+    });
+    app.get(['/alerts', '/alerts/'], async (req, res) => {
+      const baseHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+      const origin = resolvePublicOrigin(req);
+      const branding = await fetchActiveNewsAlertsBranding();
+      const withAlertsMeta = injectNewsAlertsMetaTags(baseHtml, origin, branding);
+      res.status(200).set({ 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }).end(withAlertsMeta);
     });
     app.get('*', async (req, res) => {
       const baseHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
