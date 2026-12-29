@@ -32,6 +32,7 @@ import {
 import { CategoryHdLogo } from './BrandLogo';
 import { HeroShowcaseSlider } from './HeroShowcaseSlider';
 import { NewYearSlider } from './NewYearSlider';
+import { PaidFeaturedSlider } from './PaidFeaturedSlider';
 
 export function HomeView() {
   const {
@@ -73,7 +74,7 @@ export function HomeView() {
   }, [allVisibleAds, liveAds, showDemos]);
 
   const paidPanelAds = useMemo(() => {
-    return paidFeaturedAds.slice(0, 6);
+    return paidFeaturedAds;
   }, [paidFeaturedAds]);
 
   const bookingPhone = (siteSettings.supportPhone || '03312268497').trim();
@@ -502,11 +503,7 @@ export function HomeView() {
           </div>
 
           {paidPanelAds.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {paidPanelAds.map((ad) => (
-                <AdCard key={ad.id} ad={ad} />
-              ))}
-            </div>
+            <PaidFeaturedSlider ads={paidPanelAds} />
           ) : (
             <div className="bg-white/95 border border-amber-200 rounded-2xl p-8 text-center">
               <p className="text-sm font-bold text-slate-900 mb-1">

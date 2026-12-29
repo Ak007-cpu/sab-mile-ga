@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Crown, Eye, Heart, ImageOff, Share2, Video } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { formatDetailsSummary } from '../data/categorySpecs';
@@ -14,9 +14,30 @@ interface AdCardProps {
 export function AdCard({ ad, onSelect }: AdCardProps) {
   const { favoriteIds, toggleFavorite, navigate, notify, t } = useApp();
   const [imgError, setImgError] = useState(false);
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [cardHovered, setCardHovered] = useState(false);
   const isFav = favoriteIds.includes(ad.id);
   const isDemoAd = Boolean(ad.isDemo || ad.isSample);
   const isPaidFeatured = Boolean(ad.isPaidFeatured);
+  const images = Array.isArray(ad.images) ? ad.images.filter((u): u is string => Boolean(u)) : [];
+  const shouldAutoSlideImages = isPaidFeatured && images.length > 1;
+  const activeImgIdx = images.length > 0 ? slideIdx % images.length : 0;
+
+  useEffect(() => {
+    setSlideIdx(0);
+    setImgError(false);
+  }, [ad.id, images.length]);
+
+  useEffect(() => {
+    if (!shouldAutoSlideImages || cardHovered) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setSlideIdx((prev) => (prev + 1) % images.length);
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [shouldAutoSlideImages, cardHovered, images.length]);
 
   const handleShare = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -36,6 +57,8 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
 
   return (
     <article
+      onMouseEnter={() => setCardHovered(true)}
+      onMouseLeave={() => setCardHovered(false)}
       className={`group bg-white rounded-2xl overflow-hidden flex flex-col shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:shadow-lg hover:shadow-slate-900/5 ${
         isPaidFeatured
           ? 'border-2 border-amber-400/90 hover:border-amber-500'
@@ -43,15 +66,34 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
       }`}
     >
       <div className="relative aspect-[4/3] bg-slate-100 overflow-hidden">
-        {!imgError && ad.images?.[0] ? (
-          <img
-            src={ad.images[0]}
-            alt={ad.title}
-            referrerPolicy="no-referrer"
-            onClick={handleOpen}
-            onError={() => setImgError(true)}
-            className="w-full h-full object-cover cursor-pointer transition-transform duration-300 group-hover:scale-[1.03]"
-          />
+        {!imgError && images.length > 0 ? (
+          shouldAutoSlideImages ? (
+            <div onClick={handleOpen} className="relative w-full h-full cursor-pointer">
+              {images.map((src, idx) => (
+                <img
+                  key={`${ad.id}-${idx}`}
+                  src={src}
+                  alt={`${ad.title} — ${idx + 1}`}
+                  referrerPolicy="no-referrer"
+                  onError={() => {
+                    if (idx === 0 && images.length === 1) setImgError(true);
+                  }}
+                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
+                    idx === activeImgIdx ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                  }`}
+                />
+              ))}
+            </div>
+          ) : (
+            <img
+              src={images[0]}
+              alt={ad.title}
+              referrerPolicy="no-referrer"
+              onClick={handleOpen}
+              onError={() => setImgError(true)}
+              className="w-full h-full object-cover cursor-pointer transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+          )
         ) : (
           <div
             onClick={handleOpen}
@@ -59,6 +101,25 @@ export function AdCard({ ad, onSelect }: AdCardProps) {
           >
             <ImageOff className="w-7 h-7 text-slate-400 mb-2" />
             <span className="text-xs font-medium text-slate-500 line-clamp-2">{ad.title}</span>
+          </div>
+        )}
+
+        {shouldAutoSlideImages && (
+          <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2 py-1 rounded-full bg-slate-900/55 backdrop-blur-xs">
+            {images.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                aria-label={`View photo ${idx + 1}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSlideIdx(idx);
+                }}
+                className={`h-1.5 rounded-full transition-all ${
+                  idx === activeImgIdx ? 'w-4 bg-amber-300' : 'w-1.5 bg-white/65 hover:bg-white'
+                }`}
+              />
+            ))}
           </div>
         )}
 
