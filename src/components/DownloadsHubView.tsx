@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -29,6 +29,10 @@ import {
   AdsterraBanner320x50,
   AdsterraBanner468x60,
   AdsterraSmartlinkBanner,
+  GameOneTimeSponsorPopup,
+  getActiveAdsterraSmartlinkUrl,
+  getGamePopupStorageKey,
+  hasSeenSponsorPopup,
 } from './AdsterraManager';
 import {
   DOWNLOAD_PLATFORMS,
@@ -57,7 +61,7 @@ function getPlatformIcon(platform: DownloadPlatform) {
 }
 
 export function DownloadsHubView({ type }: DownloadsHubViewProps) {
-  const { lang, navigate } = useApp();
+  const { lang, navigate, siteSettings, view } = useApp();
   const isGames = type === 'game';
 
   const [items, setItems] = useState<DownloadItem[]>([]);
@@ -67,6 +71,11 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
   const [platformFilter, setPlatformFilter] = useState<'All' | DownloadPlatform>('All');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [selectedItem, setSelectedItem] = useState<DownloadItem | null>(null);
+  const [pendingDownloadItem, setPendingDownloadItem] = useState<DownloadItem | null>(null);
+
+  const smartlinkUrl = getActiveAdsterraSmartlinkUrl(siteSettings, view);
+  const enableGamePopup = isGames && Boolean(smartlinkUrl);
+  const closePendingDownload = useCallback(() => setPendingDownloadItem(null), []);
 
   useEffect(() => {
     setLoading(true);
@@ -75,6 +84,7 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
     setPlatformFilter('All');
     setCategoryFilter('All');
     setSelectedItem(null);
+    setPendingDownloadItem(null);
 
     const unsub = subscribePublicDownloads(
       type,
@@ -133,6 +143,15 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
     setSelectedItem((prev) =>
       prev && prev.id === item.id ? { ...prev, downloadsCount: (prev.downloadsCount || 0) + 1 } : prev
     );
+  };
+
+  const handleDownloadClick = (e: React.MouseEvent<HTMLAnchorElement>, item: DownloadItem) => {
+    if (enableGamePopup && !hasSeenSponsorPopup(getGamePopupStorageKey(item.id))) {
+      e.preventDefault();
+      setPendingDownloadItem(item);
+      return;
+    }
+    handleDownloadTrigger(item);
   };
 
   const heroGradient = isGames
@@ -259,7 +278,7 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
                 download={anchorProps.download}
                 target={anchorProps.target}
                 rel={anchorProps.rel}
-                onClick={() => handleDownloadTrigger(item)}
+                onClick={(e) => handleDownloadClick(e, item)}
                 className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${accentBtn}`}
               >
                 <Download className="w-3.5 h-3.5" />
@@ -641,7 +660,7 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
                       download={anchorProps.download}
                       target={anchorProps.target}
                       rel={anchorProps.rel}
-                      onClick={() => handleDownloadTrigger(selectedItem)}
+                      onClick={(e) => handleDownloadClick(e, selectedItem)}
                       className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold shadow-sm transition-colors ${accentBtn}`}
                     >
                       <Download className="w-4 h-4" />
@@ -665,6 +684,46 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* One-Time Sponsor Popup for Every Game (Details or Direct Download) */}
+      {isGames && pendingDownloadItem ? (
+        (() => {
+          const pendingAnchor = getDownloadAnchorProps(
+            pendingDownloadItem.downloadUrl,
+            pendingDownloadItem.fileName
+          );
+          if (!pendingAnchor || !isSafeDownloadUrl(pendingDownloadItem.downloadUrl)) return null;
+          return (
+            <GameOneTimeSponsorPopup
+              gameId={pendingDownloadItem.id}
+              gameTitle={pendingDownloadItem.title}
+              active={true}
+              immediate={true}
+              onClose={closePendingDownload}
+              downloadAction={{
+                href: pendingAnchor.href,
+                download: pendingAnchor.download,
+                target: pendingAnchor.target,
+                rel: pendingAnchor.rel,
+                labelUr: 'اسکپ کریں اور گیم ڈاؤن لوڈ کریں',
+                labelEn: 'Skip & Download Game',
+                readyLabelUr: 'گیم ابھی ڈاؤن لوڈ کریں',
+                readyLabelEn: 'Download Game Now',
+                onClick: () => handleDownloadTrigger(pendingDownloadItem),
+              }}
+            />
+          );
+        })()
+      ) : (
+        isGames &&
+        selectedItem && (
+          <GameOneTimeSponsorPopup
+            gameId={selectedItem.id}
+            gameTitle={selectedItem.title}
+            active={enableGamePopup}
+          />
+        )
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Sparkles, X } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 
@@ -31,6 +31,34 @@ function isAdBypassRoute(): boolean {
   if (window.location.pathname.startsWith('/admin')) return true;
   const params = new URLSearchParams(window.location.search);
   return params.get('noads') === '1';
+}
+
+export function getActiveAdsterraSmartlinkUrl(
+  siteSettings: {
+    adsterraEnabled?: boolean;
+    adsterraSmartlinkEnabled?: boolean;
+    adsterraSmartlinkUrl?: string;
+  },
+  view: string
+): string | null {
+  if (
+    view === 'admin' ||
+    isAdBypassRoute() ||
+    siteSettings.adsterraEnabled === false ||
+    siteSettings.adsterraSmartlinkEnabled === false
+  ) {
+    return null;
+  }
+  return isValidAdsterraHttpsUrl(siteSettings.adsterraSmartlinkUrl);
+}
+
+export function hasSeenSponsorPopup(storageKey: string): boolean {
+  if (!storageKey || typeof window === 'undefined') return false;
+  try {
+    return window.sessionStorage.getItem(storageKey) === '1';
+  } catch {
+    return false;
+  }
 }
 
 export function hasLoadedThirdPartyAdScripts(): boolean {
@@ -146,6 +174,18 @@ export function AdsterraSmartlinkBanner() {
   );
 }
 
+interface DownloadActionConfig {
+  href: string;
+  download?: string;
+  target?: '_blank';
+  rel?: string;
+  labelUr: string;
+  labelEn: string;
+  readyLabelUr: string;
+  readyLabelEn: string;
+  onClick: () => void;
+}
+
 interface OneTimeSponsorDialogProps {
   storageKey: string;
   active: boolean;
@@ -160,7 +200,10 @@ interface OneTimeSponsorDialogProps {
   skipUr: string;
   skipEn: string;
   zIndexClass?: string;
+  immediate?: boolean;
+  downloadAction?: DownloadActionConfig;
   onOfferClick?: () => void;
+  onClose?: () => void;
 }
 
 function OneTimeSponsorDialog({
@@ -177,48 +220,74 @@ function OneTimeSponsorDialog({
   skipUr,
   skipEn,
   zIndexClass = 'z-50',
+  immediate = false,
+  downloadAction,
   onOfferClick,
+  onClose,
 }: OneTimeSponsorDialogProps) {
   const { siteSettings, lang, view } = useApp();
   const [open, setOpen] = useState(false);
+  const [offerClicked, setOfferClicked] = useState(false);
+  const shownForKeyRef = useRef('');
 
-  const safeUrl =
-    view !== 'admin' &&
-    !isAdBypassRoute() &&
-    siteSettings.adsterraEnabled !== false &&
-    siteSettings.adsterraSmartlinkEnabled !== false
-      ? isValidAdsterraHttpsUrl(siteSettings.adsterraSmartlinkUrl)
-      : null;
+  const safeUrl = getActiveAdsterraSmartlinkUrl(siteSettings, view);
+
+  const handleClose = () => {
+    setOpen(false);
+    setOfferClicked(false);
+    onClose?.();
+  };
 
   useEffect(() => {
-    setOpen(false);
-    if (!active || !storageKey || !safeUrl || typeof window === 'undefined') return;
-    try {
-      if (window.sessionStorage.getItem(storageKey) === '1') {
-        return;
-      }
-    } catch {
-      // ignore storage restriction
+    setOfferClicked(false);
+    if (!active || !storageKey || !safeUrl || typeof window === 'undefined') {
+      setOpen(false);
+      return;
     }
-    const timer = window.setTimeout(() => {
+
+    if (shownForKeyRef.current === storageKey) {
+      if (immediate) setOpen(true);
+      return;
+    }
+
+    if (hasSeenSponsorPopup(storageKey)) {
+      setOpen(false);
+      return;
+    }
+
+    setOpen(false);
+
+    const showDialog = () => {
+      shownForKeyRef.current = storageKey;
       try {
         window.sessionStorage.setItem(storageKey, '1');
       } catch {
         // ignore storage restriction
       }
       setOpen(true);
-    }, 150);
+    };
+
+    if (immediate) {
+      showDialog();
+      return;
+    }
+
+    const timer = window.setTimeout(showDialog, 150);
     return () => window.clearTimeout(timer);
-  }, [active, storageKey, safeUrl]);
+  }, [active, storageKey, safeUrl, immediate]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        setOfferClicked(false);
+        onClose?.();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open]);
+  }, [open, onClose]);
 
   if (!open || !safeUrl) return null;
 
@@ -228,7 +297,7 @@ function OneTimeSponsorDialog({
       role="dialog"
       aria-modal="true"
       aria-label="Sponsored offer"
-      onClick={() => setOpen(false)}
+      onClick={handleClose}
     >
       <div
         className="relative w-full max-w-sm rounded-2xl overflow-hidden bg-white border border-slate-200 shadow-2xl"
@@ -237,7 +306,7 @@ function OneTimeSponsorDialog({
         <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 px-5 pt-5 pb-4 text-white">
           <button
             type="button"
-            onClick={() => setOpen(false)}
+            onClick={handleClose}
             aria-label="Close sponsored offer"
             className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
           >
@@ -266,20 +335,53 @@ function OneTimeSponsorDialog({
               rel="noopener noreferrer sponsored"
               onClick={() => {
                 onOfferClick?.();
-                setOpen(false);
+                if (downloadAction) {
+                  setOfferClicked(true);
+                } else {
+                  handleClose();
+                }
               }}
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 text-sm font-extrabold shadow-sm transition-colors"
             >
               <span>{lang === 'ur' ? ctaUr : ctaEn}</span>
               <ExternalLink className="w-4 h-4" />
             </a>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="w-full px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
-            >
-              {lang === 'ur' ? skipUr : skipEn}
-            </button>
+            {downloadAction ? (
+              <a
+                href={downloadAction.href}
+                download={downloadAction.download}
+                target={downloadAction.target}
+                rel={downloadAction.rel}
+                onClick={() => {
+                  downloadAction.onClick();
+                  handleClose();
+                }}
+                className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors ${
+                  offerClicked
+                    ? 'bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm'
+                    : 'border border-slate-200 hover:bg-slate-50 text-slate-700'
+                }`}
+              >
+                <span>
+                  {offerClicked
+                    ? lang === 'ur'
+                      ? downloadAction.readyLabelUr
+                      : downloadAction.readyLabelEn
+                    : lang === 'ur'
+                    ? downloadAction.labelUr
+                    : downloadAction.labelEn}
+                </span>
+                {downloadAction.target === '_blank' && <ExternalLink className="w-3.5 h-3.5 opacity-80" />}
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={handleClose}
+                className="w-full px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
+              >
+                {lang === 'ur' ? skipUr : skipEn}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -350,6 +452,55 @@ export function PropertyBotOneTimeSponsorPopup({
       skipEn="Continue to Property Bot"
       zIndexClass="z-[60]"
       onOfferClick={onOfferClick}
+    />
+  );
+}
+
+export function getGamePopupStorageKey(gameId: string): string {
+  return gameId ? `smg_game_popup_${gameId}` : '';
+}
+
+export function GameOneTimeSponsorPopup({
+  gameId,
+  gameTitle,
+  active,
+  immediate = false,
+  downloadAction,
+  onClose,
+}: {
+  gameId: string;
+  gameTitle?: string;
+  active: boolean;
+  immediate?: boolean;
+  downloadAction?: DownloadActionConfig;
+  onClose?: () => void;
+}) {
+  return (
+    <OneTimeSponsorDialog
+      storageKey={getGamePopupStorageKey(gameId)}
+      active={active && Boolean(gameId)}
+      immediate={immediate}
+      downloadAction={downloadAction}
+      onClose={onClose}
+      eyebrowUr="اسپانسرڈ آفر"
+      eyebrowEn="Sponsored Offer"
+      titleUr={
+        gameTitle
+          ? `${gameTitle} — ایک بار آفر دیکھیں`
+          : 'گیم ڈاؤن لوڈ سے پہلے ایک آفر دیکھیں'
+      }
+      titleEn={
+        gameTitle
+          ? `${gameTitle} — One-Time Offer`
+          : 'One-Time Partner Offer — Free Game'
+      }
+      bodyUr="اسپانسرڈ لنک نئے ٹیب میں کھلے گا — آپ آسانی سے اپنی گیم اسی صفحے پر ڈاؤن لوڈ کر سکیں گے۔"
+      bodyEn="This sponsored partner link opens safely in a new tab. You stay right here to view and download your game."
+      ctaUr="آفر دیکھیں"
+      ctaEn="View Sponsored Offer"
+      skipUr="گیم پر جائیں (بند کریں)"
+      skipEn="Skip & Continue to Game"
+      zIndexClass="z-[60]"
     />
   );
 }
