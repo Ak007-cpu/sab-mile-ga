@@ -238,7 +238,7 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
       return;
     }
     if (thumbnailUrl.trim() && !isSafeThumbnailUrl(thumbnailUrl.trim())) {
-      notify('Cover image must be uploaded or use a valid https:// URL.', 'error');
+      notify('Invalid cover image. Please upload the image again.', 'error');
       return;
     }
 
@@ -769,7 +769,13 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
                     ) : (
                       <ImagePlus className="w-3.5 h-3.5" />
                     )}
-                    <span>{thumbUploading ? 'Uploading...' : 'Upload Image'}</span>
+                    <span>
+                      {thumbUploading
+                        ? 'Uploading...'
+                        : thumbnailUrl
+                        ? 'Change Image'
+                        : 'Upload Image'}
+                    </span>
                     <input
                       type="file"
                       accept="image/*"
@@ -781,19 +787,26 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
                       }}
                     />
                   </label>
-                  <input
-                    type="url"
-                    value={thumbnailUrl}
-                    onChange={(e) => setThumbnailUrl(e.target.value)}
-                    placeholder="Or paste https:// image URL"
-                    className="flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
-                  />
                   {thumbnailUrl && (
-                    <img
-                      src={thumbnailUrl}
-                      alt="Cover preview"
-                      className="w-16 h-10 rounded-lg object-cover border border-slate-200"
-                    />
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src={thumbnailUrl}
+                        alt="Cover preview"
+                        className="w-16 h-10 rounded-lg object-cover border border-slate-200 bg-white"
+                      />
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Image ready
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setThumbnailUrl('')}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-[11px] font-semibold text-rose-600"
+                      >
+                        <X className="w-3 h-3" />
+                        Remove
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
