@@ -605,7 +605,7 @@ export function AdDetailView() {
       {similarAds.length > 0 && (
         <section>
           <h2 className="text-xl font-bold text-slate-900 mb-5">{t('similarAds')}</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
             {similarAds.map((item) => (
               <AdCard key={item.id} ad={item} />
             ))}

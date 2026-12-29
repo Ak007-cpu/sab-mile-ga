@@ -78,13 +78,13 @@ function SinglePaidSpotlightSlider({ ad }: { ad: Advertisement }) {
       onMouseLeave={() => setPaused(false)}
       onTouchStart={() => setPaused(true)}
       onTouchEnd={() => setPaused(false)}
-      className="grid grid-cols-1 lg:grid-cols-12 bg-white border-2 border-amber-400/90 rounded-2xl overflow-hidden shadow-sm"
+      className="max-w-3xl mx-auto grid grid-cols-1 sm:grid-cols-12 bg-white border-2 border-amber-400/90 rounded-xl overflow-hidden shadow-xs"
       role="region"
       aria-roledescription="carousel"
       aria-label={`${ad.title} featured photos`}
     >
-      {/* Full-Height 4:3 Image Auto-Slider */}
-      <div className="lg:col-span-7 relative aspect-[4/3] bg-slate-900 overflow-hidden group">
+      {/* Compact 4:3 Image Auto-Slider */}
+      <div className="sm:col-span-5 relative aspect-[4/3] max-h-[215px] w-full bg-slate-900 overflow-hidden group">
         {total > 0 ? (
           <div onClick={handleOpen} className="relative w-full h-full cursor-pointer">
             {images.map((src, idx) => (
@@ -102,36 +102,36 @@ function SinglePaidSpotlightSlider({ ad }: { ad: Advertisement }) {
         ) : (
           <div
             onClick={handleOpen}
-            className="w-full h-full bg-slate-100 flex flex-col items-center justify-center p-6 text-slate-400 cursor-pointer"
+            className="w-full h-full bg-slate-100 flex flex-col items-center justify-center p-4 text-slate-400 cursor-pointer"
           >
-            <ImageOff className="w-10 h-10 mb-2" />
-            <span className="text-sm font-medium">{ad.title}</span>
+            <ImageOff className="w-8 h-8 mb-1.5" />
+            <span className="text-xs font-medium">{ad.title}</span>
           </div>
         )}
 
         {/* Top Badges */}
-        <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2 pointer-events-none">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-amber-950/95 border border-amber-400/70 text-amber-200 text-xs font-bold shadow-xs">
-            <Crown className="w-3.5 h-3.5 text-amber-300" />
+        <div className="absolute top-2 left-2 flex flex-wrap items-center gap-1.5 pointer-events-none">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-950/95 border border-amber-400/70 text-amber-200 text-[10px] font-bold shadow-xs">
+            <Crown className="w-3 h-3 text-amber-300" />
             <span>{t('paidFeaturedBadge')}</span>
           </span>
           {total > 1 && (
-            <span className="px-2.5 py-1 rounded-md bg-slate-900/70 text-white text-[11px] font-semibold tabular-nums backdrop-blur-xs">
+            <span className="px-2 py-0.5 rounded-md bg-slate-900/70 text-white text-[10px] font-semibold tabular-nums backdrop-blur-xs">
               {safeIdx + 1} / {total}
             </span>
           )}
         </div>
 
         {/* Share & Favorite */}
-        <div className="absolute top-3 right-3 flex items-center gap-1.5">
+        <div className="absolute top-2 right-2 flex items-center gap-1">
           <button
             type="button"
             onClick={handleShare}
             aria-label="Share advertisement link"
             title={t('copyLink')}
-            className="w-9 h-9 rounded-full bg-white/95 border border-slate-200 shadow-xs flex items-center justify-center text-slate-700 hover:text-emerald-700 transition-colors"
+            className="w-8 h-8 rounded-full bg-white/95 border border-slate-200 shadow-xs flex items-center justify-center text-slate-700 hover:text-emerald-700 transition-colors"
           >
-            <Share2 className="w-4 h-4" />
+            <Share2 className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
@@ -140,9 +140,9 @@ function SinglePaidSpotlightSlider({ ad }: { ad: Advertisement }) {
               toggleFavorite(ad.id);
             }}
             aria-label={isFav ? 'Remove from favorites' : 'Save to favorites'}
-            className="w-9 h-9 rounded-full bg-white/95 border border-slate-200 shadow-xs flex items-center justify-center text-slate-700 hover:text-rose-600 transition-colors"
+            className="w-8 h-8 rounded-full bg-white/95 border border-slate-200 shadow-xs flex items-center justify-center text-slate-700 hover:text-rose-600 transition-colors"
           >
-            <Heart className={`w-4 h-4 ${isFav ? 'fill-rose-600 text-rose-600' : ''}`} />
+            <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-rose-600 text-rose-600' : ''}`} />
           </button>
         </div>
 
@@ -156,9 +156,9 @@ function SinglePaidSpotlightSlider({ ad }: { ad: Advertisement }) {
                 setImgIndex((prev) => (prev - 1 + total) % total);
               }}
               aria-label="Previous photo"
-              className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-amber-50 border border-amber-300 text-amber-950 shadow-md flex items-center justify-center transition-colors"
+              className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-amber-50 border border-amber-300 text-amber-950 shadow-sm flex items-center justify-center transition-colors"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               type="button"
@@ -167,13 +167,13 @@ function SinglePaidSpotlightSlider({ ad }: { ad: Advertisement }) {
                 setImgIndex((prev) => (prev + 1) % total);
               }}
               aria-label="Next photo"
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 hover:bg-amber-50 border border-amber-300 text-amber-950 shadow-md flex items-center justify-center transition-colors"
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-amber-50 border border-amber-300 text-amber-950 shadow-sm flex items-center justify-center transition-colors"
             >
-              <ChevronRight className="w-5 h-5" />
+              <ChevronRight className="w-4 h-4" />
             </button>
 
             {/* Bottom Dot Indicators */}
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/60 backdrop-blur-xs">
+            <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/60 backdrop-blur-xs">
               {images.map((_, idx) => (
                 <button
                   key={idx}
@@ -183,8 +183,8 @@ function SinglePaidSpotlightSlider({ ad }: { ad: Advertisement }) {
                     e.stopPropagation();
                     setImgIndex(idx);
                   }}
-                  className={`h-2 rounded-full transition-all ${
-                    idx === safeIdx ? 'w-6 bg-amber-300' : 'w-2 bg-white/60 hover:bg-white'
+                  className={`h-1.5 rounded-full transition-all ${
+                    idx === safeIdx ? 'w-4 bg-amber-300' : 'w-1.5 bg-white/60 hover:bg-white'
                   }`}
                 />
               ))}
@@ -193,14 +193,14 @@ function SinglePaidSpotlightSlider({ ad }: { ad: Advertisement }) {
         )}
       </div>
 
-      {/* Right Spotlight Details */}
-      <div className="lg:col-span-5 p-6 sm:p-7 flex flex-col justify-between gap-5">
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+      {/* Right Compact Details */}
+      <div className="sm:col-span-7 p-3.5 sm:p-4 flex flex-col justify-between gap-2.5">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
             <span className="font-bold text-emerald-800">{ad.categoryName}</span>
             <span aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-amber-700" />
+              <MapPin className="w-3 h-3 text-amber-700" />
               {ad.city}
               {ad.area ? `, ${ad.area}` : ''}
             </span>
@@ -208,29 +208,29 @@ function SinglePaidSpotlightSlider({ ad }: { ad: Advertisement }) {
 
           <h3
             onClick={handleOpen}
-            className="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight cursor-pointer hover:text-emerald-800 transition-colors"
+            className="text-lg sm:text-xl font-extrabold text-slate-900 leading-snug cursor-pointer hover:text-emerald-800 transition-colors"
           >
             {ad.title}
           </h3>
 
           {ad.description && (
-            <p className="text-sm text-slate-600 leading-relaxed line-clamp-4 whitespace-pre-line">
+            <p className="text-xs text-slate-600 leading-relaxed line-clamp-2 whitespace-pre-line">
               {ad.description}
             </p>
           )}
 
-          {/* Thumbnail Strip for instant jumping */}
+          {/* Compact Thumbnail Strip */}
           {total > 1 && (
-            <div className="flex items-center gap-2 pt-1 overflow-x-auto pb-1">
+            <div className="flex items-center gap-1.5 pt-0.5 overflow-x-auto">
               {images.map((src, idx) => (
                 <button
                   key={`${ad.id}-thumb-${idx}`}
                   type="button"
                   onClick={() => setImgIndex(idx)}
                   aria-label={`Select photo ${idx + 1}`}
-                  className={`relative w-14 h-11 rounded-lg overflow-hidden shrink-0 border-2 transition-all ${
+                  className={`relative w-11 h-8 rounded-md overflow-hidden shrink-0 border-2 transition-all ${
                     idx === safeIdx
-                      ? 'border-amber-500 ring-1 ring-amber-400 scale-[1.03]'
+                      ? 'border-amber-500 ring-1 ring-amber-400'
                       : 'border-slate-200 opacity-70 hover:opacity-100'
                   }`}
                 >
@@ -241,50 +241,48 @@ function SinglePaidSpotlightSlider({ ad }: { ad: Advertisement }) {
           )}
         </div>
 
-        <div className="pt-4 border-t border-slate-100 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              {ad.price > 0 ? (
-                <p className="text-2xl font-extrabold text-emerald-950 tabular-nums">
-                  {formatPKR(ad.price)}
-                  {ad.negotiable && (
-                    <span className="ml-2 text-xs font-semibold text-emerald-700">{t('negotiable')}</span>
-                  )}
-                </p>
-              ) : (
-                <p className="text-sm font-bold text-amber-900">
-                  {ad.paidPackageName || 'Featured Partner Showcase'}
-                </p>
-              )}
-              <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
-                <span>{formatTimeAgo(ad.createdAt, ad.sampleDateLabel)}</span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1 font-semibold text-slate-600 tabular-nums">
-                  <Eye className="w-3.5 h-3.5 text-emerald-700" />
-                  {ad.viewsCount || 0}
-                </span>
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            {ad.price > 0 ? (
+              <p className="text-lg sm:text-xl font-extrabold text-emerald-950 tabular-nums">
+                {formatPKR(ad.price)}
+                {ad.negotiable && (
+                  <span className="ml-1.5 text-[11px] font-semibold text-emerald-700">{t('negotiable')}</span>
+                )}
               </p>
-            </div>
+            ) : (
+              <p className="text-xs font-bold text-amber-900">
+                {ad.paidPackageName || 'Featured Partner Showcase'}
+              </p>
+            )}
+            <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
+              <span>{formatTimeAgo(ad.createdAt, ad.sampleDateLabel)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-slate-600 tabular-nums">
+                <Eye className="w-3 h-3 text-emerald-700" />
+                {ad.viewsCount || 0}
+              </span>
+            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleOpen}
-              className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-amber-950 hover:bg-amber-900 text-amber-100 text-xs sm:text-sm font-bold transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-950 hover:bg-amber-900 text-amber-100 text-xs font-bold transition-colors whitespace-nowrap"
             >
               <span>View Details</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
             {safeExtUrl && (
               <a
                 href={safeExtUrl}
                 target="_blank"
                 rel="noopener noreferrer sponsored"
-                className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors whitespace-nowrap"
               >
                 <span>Visit Website</span>
-                <ExternalLink className="w-4 h-4" />
+                <ExternalLink className="w-3.5 h-3.5" />
               </a>
             )}
           </div>
@@ -310,9 +308,9 @@ export function PaidFeaturedSlider({ ads }: PaidFeaturedSliderProps) {
       setVisibleCount(width >= 600 ? 2 : 1);
       return;
     }
-    if (width >= 960) setVisibleCount(3);
-    else if (width >= 600) setVisibleCount(2);
-    else setVisibleCount(1);
+    if (width >= 960) setVisibleCount(4);
+    else if (width >= 640) setVisibleCount(3);
+    else setVisibleCount(2);
   }, [isPair]);
 
   useEffect(() => {
@@ -364,7 +362,7 @@ export function PaidFeaturedSlider({ ads }: PaidFeaturedSliderProps) {
       rafId = requestAnimationFrame(() => {
         const first = track.children[0] as HTMLElement | undefined;
         if (!first) return;
-        const step = first.offsetWidth + 24;
+        const step = first.offsetWidth + 16;
         if (step <= 0) return;
         const idx = Math.round(track.scrollLeft / step);
         setActiveIndex(Math.max(0, Math.min(maxIndex, idx)));
@@ -433,15 +431,15 @@ export function PaidFeaturedSlider({ ads }: PaidFeaturedSliderProps) {
 
       <div
         ref={trackRef}
-        className="flex gap-6 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2 px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2 px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {ads.map((ad) => (
           <div
             key={ad.id}
-            className={`snap-start shrink-0 w-full flex flex-col [&>article]:h-full ${
+            className={`snap-start shrink-0 flex flex-col [&>article]:h-full ${
               isPair
-                ? 'sm:w-[calc((100%-1.5rem)/2)]'
-                : 'sm:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-3rem)/3)]'
+                ? 'w-[calc((100%-0.75rem)/2)] sm:w-[calc((100%-1rem)/2)]'
+                : 'w-[calc((100%-0.75rem)/2)] md:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-3rem)/4)]'
             }`}
           >
             <AdCard ad={ad} />

@@ -125,17 +125,17 @@ export function HomeView() {
   }, [selectedPkg, bookingPayMethod, bookingAdTitle, bookingTrxRef]);
 
   const latestLiveAds = useMemo(() => {
-    return liveAds.slice(0, 6);
+    return liveAds.slice(0, 8);
   }, [liveAds]);
 
   const locationAds = useMemo(() => {
     const targetCity = selectedCity || 'Lahore';
     const matching = visiblePool.filter((ad) => (ad.city || '').toLowerCase() === targetCity.toLowerCase());
-    return matching.length > 0 ? matching.slice(0, 6) : visiblePool.slice(0, 6);
+    return matching.length > 0 ? matching.slice(0, 8) : visiblePool.slice(0, 8);
   }, [visiblePool, selectedCity]);
 
   const recommendedAds = useMemo(() => {
-    return visiblePool.slice(0, 6);
+    return visiblePool.slice(0, 8);
   }, [visiblePool]);
 
   const handleHeroSearch = (e: React.FormEvent) => {
@@ -450,8 +450,8 @@ export function HomeView() {
 
       {/* Exclusive Paid Featured Ads Panel (Paid Ads Only) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="bg-gradient-to-br from-amber-50/85 via-white to-amber-50/45 border border-amber-300/80 rounded-3xl p-5 sm:p-7 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <div className="bg-gradient-to-br from-amber-50/85 via-white to-amber-50/45 border border-amber-300/80 rounded-3xl p-4 sm:p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-amber-950 text-amber-300 flex items-center justify-center shrink-0 shadow-xs">
                 <Crown className="w-5 h-5" />
@@ -561,7 +561,7 @@ export function HomeView() {
         </div>
 
         {latestLiveAds.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
             {latestLiveAds.map((ad) => (
               <AdCard key={ad.id} ad={ad} />
             ))}
@@ -612,7 +612,7 @@ export function HomeView() {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
           {(selectedCity ? locationAds : recommendedAds).map((ad) => (
             <AdCard key={`${ad.id}_rec`} ad={ad} />
           ))}
