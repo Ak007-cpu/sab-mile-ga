@@ -4,6 +4,7 @@ import {
   Calendar,
   Download,
   ExternalLink,
+  Film,
   Gamepad2,
   HardDrive,
   Info,
@@ -32,8 +33,10 @@ import {
   AdsterraSmartlinkBanner,
   GameDownloadAdGateModal,
   GameOneTimeSponsorPopup,
+  MovieOneTimeSponsorPopup,
   SoftwareOneTimeSponsorPopup,
   getActiveAdsterraSmartlinkUrl,
+  getMoviePopupStorageKey,
   getSoftwarePopupStorageKey,
   hasSeenSponsorPopup,
   isGameDownloadUnlocked,
@@ -41,6 +44,7 @@ import {
 import {
   DOWNLOAD_PLATFORMS,
   GAME_CATEGORIES,
+  MOVIE_CATEGORIES,
   SOFTWARE_CATEGORIES,
   type DownloadItem,
   type DownloadPlatform,
@@ -67,6 +71,7 @@ function getPlatformIcon(platform: DownloadPlatform) {
 export function DownloadsHubView({ type }: DownloadsHubViewProps) {
   const { lang, navigate, siteSettings, view, isAdmin } = useApp();
   const isGames = type === 'game';
+  const isMovies = type === 'movie';
 
   const [items, setItems] = useState<DownloadItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -110,7 +115,7 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
   }, [type]);
 
   const categories = useMemo(() => {
-    const defaults = isGames ? GAME_CATEGORIES : SOFTWARE_CATEGORIES;
+    const defaults = isGames ? GAME_CATEGORIES : isMovies ? MOVIE_CATEGORIES : SOFTWARE_CATEGORIES;
     const dynamic = Array.from(new Set(items.map((item) => item.category).filter(Boolean)));
     const merged = [...defaults];
     for (const cat of dynamic) {
@@ -163,32 +168,49 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
       setPendingDownloadItem(item);
       return;
     }
-    if (!isGames && enableItemPopup && !hasSeenSponsorPopup(getSoftwarePopupStorageKey(item.id))) {
-      e.preventDefault();
-      setPendingDownloadItem(item);
-      return;
+    if (!isGames && enableItemPopup) {
+      const popupKey = isMovies
+        ? getMoviePopupStorageKey(item.id)
+        : getSoftwarePopupStorageKey(item.id);
+      if (!hasSeenSponsorPopup(popupKey)) {
+        e.preventDefault();
+        setPendingDownloadItem(item);
+        return;
+      }
     }
     handleDownloadTrigger(item);
   };
 
   const heroGradient = isGames
     ? 'from-slate-950 via-emerald-950 to-teal-950'
+    : isMovies
+    ? 'from-slate-950 via-rose-950 to-amber-950'
     : 'from-slate-950 via-slate-900 to-sky-950';
   const accentBtn = isGames
     ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+    : isMovies
+    ? 'bg-rose-700 hover:bg-rose-800 text-white'
     : 'bg-sky-700 hover:bg-sky-800 text-white';
   const accentSoft = isGames
     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+    : isMovies
+    ? 'bg-rose-50 text-rose-800 border-rose-200'
     : 'bg-sky-50 text-sky-800 border-sky-200';
   const activeTabBg = isGames
     ? 'bg-emerald-700 text-white border-emerald-700'
+    : isMovies
+    ? 'bg-rose-700 text-white border-rose-700'
     : 'bg-sky-700 text-white border-sky-700';
-  const HeroIcon = isGames ? Gamepad2 : Laptop;
+  const HeroIcon = isGames ? Gamepad2 : isMovies ? Film : Laptop;
 
   const heading = isGames
     ? lang === 'ur'
       ? 'گیمز ڈاؤن لوڈ پینل'
       : 'Games Download Hub'
+    : isMovies
+    ? lang === 'ur'
+      ? 'موویز ڈاؤن لوڈ پینل'
+      : 'Movies Hub'
     : lang === 'ur'
     ? 'سافٹ ویئر ڈاؤن لوڈ پینل'
     : 'Software Download Hub';
@@ -197,6 +219,10 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
     ? lang === 'ur'
       ? 'اینڈرائیڈ، ونڈوز اور دیگر پلیٹ فارمز کے لیے بہترین گیمز آسانی سے ڈاؤن لوڈ کریں۔'
       : 'Browse and download verified Android, Windows, and cross-platform games uploaded by our team.'
+    : isMovies
+    ? lang === 'ur'
+      ? 'ہالی ووڈ، بالی ووڈ، لالی ووڈ اور ویب سیریز محفوظ لنکس سے تلاش اور ڈاؤن لوڈ کریں۔'
+      : 'Browse and download HD movies, dubbed releases, web series, and classics uploaded by our team.'
     : lang === 'ur'
     ? 'مفید ونڈوز، اینڈرائیڈ، میک اور یوٹیلیٹی سافٹ ویئر محفوظ لنکس سے ڈاؤن لوڈ کریں۔'
     : 'Download trusted utilities, office tools, browsers, and apps for Windows, Android, Mac, and Linux.';
@@ -227,7 +253,11 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
           ) : (
             <div
               className={`w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br ${
-                isGames ? 'from-emerald-900 to-teal-800' : 'from-slate-800 to-sky-900'
+                isGames
+                  ? 'from-emerald-900 to-teal-800'
+                  : isMovies
+                  ? 'from-rose-900 to-amber-900'
+                  : 'from-slate-800 to-sky-900'
               } text-white`}
             >
               <HeroIcon className="w-10 h-10 opacity-90" />
@@ -362,11 +392,21 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
                 type="button"
                 onClick={() => navigate('software')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  !isGames ? 'bg-white text-slate-900' : 'text-white/85 hover:text-white'
+                  type === 'software' ? 'bg-white text-slate-900' : 'text-white/85 hover:text-white'
                 }`}
               >
                 <Laptop className="w-3.5 h-3.5" />
                 <span>{lang === 'ur' ? 'سافٹ ویئر' : 'Software'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('movies')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  isMovies ? 'bg-white text-slate-900' : 'text-white/85 hover:text-white'
+                }`}
+              >
+                <Film className="w-3.5 h-3.5" />
+                <span>{lang === 'ur' ? 'موویز' : 'Movies'}</span>
               </button>
             </div>
           </div>
@@ -375,7 +415,13 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
             <div className="space-y-2.5 max-w-2xl">
               <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-300">
                 <HeroIcon className="w-4 h-4" />
-                <span>{isGames ? 'SAB MILE GA · Games Section' : 'SAB MILE GA · Software Section'}</span>
+                <span>
+                  {isGames
+                    ? 'SAB MILE GA · Games Section'
+                    : isMovies
+                    ? 'SAB MILE GA · Movies Section'
+                    : 'SAB MILE GA · Software Section'}
+                </span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
                 {heading}
@@ -387,7 +433,7 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
               <div className="bg-white/10 border border-white/15 rounded-xl px-4 py-2.5 text-center min-w-[92px]">
                 <p className="text-xl font-extrabold leading-none">{items.length}</p>
                 <p className="text-[11px] text-white/75 mt-1">
-                  {isGames ? 'Games' : 'Apps'}
+                  {isGames ? 'Games' : isMovies ? 'Movies' : 'Apps'}
                 </p>
               </div>
               <div className="bg-white/10 border border-white/15 rounded-xl px-4 py-2.5 text-center min-w-[104px]">
@@ -412,6 +458,10 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
                     ? lang === 'ur'
                       ? 'گیم کا نام، کیٹیگری یا پلیٹ فارم تلاش کریں...'
                       : 'Search games by name, category, or platform...'
+                    : isMovies
+                    ? lang === 'ur'
+                      ? 'مووی، سیریز یا کیٹیگری تلاش کریں...'
+                      : 'Search movies by title, genre, or quality...'
                     : lang === 'ur'
                     ? 'سافٹ ویئر کا نام، کیٹیگری یا پلیٹ فارم تلاش کریں...'
                     : 'Search software by name, category, or platform...'
@@ -504,6 +554,10 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
                   ? lang === 'ur'
                     ? 'ابھی کوئی گیم اپ لوڈ نہیں ہوئی'
                     : 'No games uploaded yet'
+                  : isMovies
+                  ? lang === 'ur'
+                    ? 'ابھی کوئی مووی اپ لوڈ نہیں ہوئی'
+                    : 'No movies uploaded yet'
                   : lang === 'ur'
                   ? 'ابھی کوئی سافٹ ویئر اپ لوڈ نہیں ہوا'
                   : 'No software uploaded yet'
@@ -514,8 +568,10 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
             <p className="text-xs text-slate-600 max-w-md mx-auto">
               {items.length === 0
                 ? isGames
-                  ? 'Check back soon! Admins can upload new games from Admin Panel → Games & Software.'
-                  : 'Check back soon! Admins can upload new software from Admin Panel → Games & Software.'
+                  ? 'Check back soon! Admins can upload new games from Admin Panel → Games, Software & Movies.'
+                  : isMovies
+                  ? 'Check back soon! Admins can upload new movies from Admin Panel → Games, Software & Movies.'
+                  : 'Check back soon! Admins can upload new software from Admin Panel → Games, Software & Movies.'
                 : 'Try clearing your search or switching the platform and category filters.'}
             </p>
             {(search || platformFilter !== 'All' || categoryFilter !== 'All') && (
@@ -539,7 +595,7 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
                 <div className="flex items-center gap-2">
                   <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
                   <h2 className="text-lg font-bold text-slate-900">
-                    {isGames ? 'Featured Games' : 'Featured Software'}
+                    {isGames ? 'Featured Games' : isMovies ? 'Featured Movies' : 'Featured Software'}
                   </h2>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
@@ -551,7 +607,7 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
             <section className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-lg font-bold text-slate-900">
-                  {isGames ? 'All Games' : 'All Software'}{' '}
+                  {isGames ? 'All Games' : isMovies ? 'All Movies' : 'All Software'}{' '}
                   <span className="text-sm font-medium text-slate-500">({filteredItems.length})</span>
                 </h2>
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
@@ -595,11 +651,15 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
                   className={`w-full h-full flex items-center justify-center bg-gradient-to-br ${
                     selectedItem.type === 'game'
                       ? 'from-emerald-900 to-teal-800'
+                      : selectedItem.type === 'movie'
+                      ? 'from-rose-900 to-amber-900'
                       : 'from-slate-800 to-sky-900'
                   } text-white`}
                 >
                   {selectedItem.type === 'game' ? (
                     <Gamepad2 className="w-12 h-12 opacity-90" />
+                  ) : selectedItem.type === 'movie' ? (
+                    <Film className="w-12 h-12 opacity-90" />
                   ) : (
                     <Laptop className="w-12 h-12 opacity-90" />
                   )}
@@ -700,7 +760,13 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
                             : 'View Ad & Download Game'
                           : lang === 'ur'
                           ? 'ابھی ڈاؤن لوڈ کریں'
-                          : `Download ${selectedItem.type === 'game' ? 'Game' : 'Software'}`}
+                          : `Download ${
+                              selectedItem.type === 'game'
+                                ? 'Game'
+                                : selectedItem.type === 'movie'
+                                ? 'Movie'
+                                : 'Software'
+                            }`}
                       </span>
                       {isGameItemLocked(selectedItem) ? (
                         <Lock className="w-3.5 h-3.5 opacity-85" />
@@ -747,7 +813,35 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
             />
           );
         })()
-      ) : !isGames && pendingDownloadItem ? (
+      ) : isMovies && pendingDownloadItem ? (
+        (() => {
+          const pendingAnchor = getDownloadAnchorProps(
+            pendingDownloadItem.downloadUrl,
+            pendingDownloadItem.fileName
+          );
+          if (!pendingAnchor || !isSafeDownloadUrl(pendingDownloadItem.downloadUrl)) return null;
+          return (
+            <MovieOneTimeSponsorPopup
+              movieId={pendingDownloadItem.id}
+              movieTitle={pendingDownloadItem.title}
+              active={true}
+              immediate={true}
+              onClose={closePendingDownload}
+              downloadAction={{
+                href: pendingAnchor.href,
+                download: pendingAnchor.download,
+                target: pendingAnchor.target,
+                rel: pendingAnchor.rel,
+                labelUr: 'اسکپ کریں اور ڈاؤن لوڈ کریں',
+                labelEn: 'Skip & Download',
+                readyLabelUr: 'ابھی ڈاؤن لوڈ کریں',
+                readyLabelEn: 'Download Now',
+                onClick: () => handleDownloadTrigger(pendingDownloadItem),
+              }}
+            />
+          );
+        })()
+      ) : !isGames && !isMovies && pendingDownloadItem ? (
         (() => {
           const pendingAnchor = getDownloadAnchorProps(
             pendingDownloadItem.downloadUrl,
@@ -779,6 +873,12 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
         <GameOneTimeSponsorPopup
           gameId={selectedItem.id}
           gameTitle={selectedItem.title}
+          active={enableItemPopup}
+        />
+      ) : selectedItem && isMovies ? (
+        <MovieOneTimeSponsorPopup
+          movieId={selectedItem.id}
+          movieTitle={selectedItem.title}
           active={enableItemPopup}
         />
       ) : (

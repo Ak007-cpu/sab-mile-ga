@@ -1071,7 +1071,7 @@
     },
     "DownloadItem": {
       "title": "DownloadItem",
-      "description": "Admin-managed downloadable games and software items displayed on public /games and /software panels.",
+      "description": "Admin-managed downloadable games, software, and movies items displayed on public /games, /software, and /movies panels.",
       "type": "object",
       "properties": {
         "id": {
@@ -1082,7 +1082,7 @@
         },
         "type": {
           "type": "string",
-          "enum": ["game", "software"]
+          "enum": ["game", "software", "movie"]
         },
         "title": {
           "type": "string",
@@ -1326,7 +1326,7 @@
     },
     "/downloads/{itemId}": {
       "schema": { "$ref": "#/entities/DownloadItem" },
-      "description": "Publicly downloadable games and software items uploaded and managed by administrators."
+      "description": "Publicly downloadable games, software, and movies items uploaded and managed by administrators."
     },
     "/push_subscriptions/{subId}": {
       "schema": { "$ref": "#/entities/PushSubscription" },

@@ -31,6 +31,7 @@ export type PageView =
   | 'admin'
   | 'games'
   | 'software'
+  | 'movies'
   | 'property-bot'
   | 'alerts'
   | 'about'
@@ -346,7 +347,7 @@ export interface SiteStat {
   updatedAt?: unknown;
 }
 
-export type DownloadType = 'game' | 'software';
+export type DownloadType = 'game' | 'software' | 'movie';
 
 export type DownloadPlatform = 'Android' | 'Windows' | 'Mac' | 'Linux' | 'Cross-Platform';
 
@@ -381,6 +382,22 @@ export const SOFTWARE_CATEGORIES: string[] = [
   'Developer Tools',
   'Communication',
   'System Tools',
+  'Other',
+];
+
+export const MOVIE_CATEGORIES: string[] = [
+  'Hollywood',
+  'Bollywood',
+  'Lollywood / Pakistani',
+  'South Indian / Dubbed',
+  'Action & Thriller',
+  'Comedy',
+  'Drama',
+  'Horror',
+  'Sci-Fi & Fantasy',
+  'Animated & Kids',
+  'Web Series',
+  'Documentary',
   'Other',
 ];
 

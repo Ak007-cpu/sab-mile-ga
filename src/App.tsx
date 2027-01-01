@@ -90,6 +90,7 @@ function MarketplaceShell() {
         {view === 'admin' && <AdminDashboardView />}
         {view === 'games' && <DownloadsHubView type="game" />}
         {view === 'software' && <DownloadsHubView type="software" />}
+        {view === 'movies' && <DownloadsHubView type="movie" />}
         {(view === 'about' || view === 'contact' || view === 'privacy' || view === 'terms') && (
           <StaticInfoView page={view} />
         )}

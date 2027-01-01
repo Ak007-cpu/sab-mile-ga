@@ -24,7 +24,7 @@ export function isValidNumericId(raw?: string): string | null {
   return trimmed;
 }
 
-const AD_SAFE_PASSIVE_VIEWS = new Set(['home', 'browse', 'ad-detail', 'games', 'software', 'property-bot']);
+const AD_SAFE_PASSIVE_VIEWS = new Set(['home', 'browse', 'ad-detail', 'games', 'software', 'movies', 'property-bot']);
 
 export function isAdminNoAdsDevice(): boolean {
   if (typeof window === 'undefined') return false;
@@ -489,6 +489,10 @@ export function getSoftwarePopupStorageKey(softwareId: string): string {
   return softwareId ? `smg_software_popup_${softwareId}` : '';
 }
 
+export function getMoviePopupStorageKey(movieId: string): string {
+  return movieId ? `smg_movie_popup_${movieId}` : '';
+}
+
 const GLOBAL_POPUP_EXCLUDED_VIEWS = new Set(['admin', 'alerts', 'ad-detail', 'property-bot']);
 
 export function GlobalOneTimeSponsorPopup() {
@@ -553,6 +557,51 @@ export function SoftwareOneTimeSponsorPopup({
       ctaUr="آفر دیکھیں"
       ctaEn="View Sponsored Offer"
       skipUr="سافٹ ویئر پر جائیں (بند کریں)"
+      skipEn="Skip & Continue"
+      zIndexClass="z-[60]"
+    />
+  );
+}
+
+export function MovieOneTimeSponsorPopup({
+  movieId,
+  movieTitle,
+  active,
+  immediate = false,
+  downloadAction,
+  onClose,
+}: {
+  movieId: string;
+  movieTitle?: string;
+  active: boolean;
+  immediate?: boolean;
+  downloadAction?: DownloadActionConfig;
+  onClose?: () => void;
+}) {
+  return (
+    <OneTimeSponsorDialog
+      storageKey={getMoviePopupStorageKey(movieId)}
+      active={active && Boolean(movieId)}
+      immediate={immediate}
+      downloadAction={downloadAction}
+      onClose={onClose}
+      eyebrowUr="اسپانسرڈ آفر"
+      eyebrowEn="Sponsored Offer"
+      titleUr={
+        movieTitle
+          ? `${movieTitle} — ایک بار آفر دیکھیں`
+          : 'مووی ڈاؤن لوڈ سے پہلے ایک آفر دیکھیں'
+      }
+      titleEn={
+        movieTitle
+          ? `${movieTitle} — One-Time Offer`
+          : 'One-Time Partner Offer — Movie'
+      }
+      bodyUr="اسپانسرڈ لنک نئے ٹیب میں کھلے گا — آپ آسانی سے اسی صفحے پر مووی ڈاؤن لوڈ کر سکیں گے۔"
+      bodyEn="This sponsored partner link opens safely in a new tab. You stay right here to view and download your movie."
+      ctaUr="آفر دیکھیں"
+      ctaEn="View Sponsored Offer"
+      skipUr="مووی پر جائیں (بند کریں)"
       skipEn="Skip & Continue"
       zIndexClass="z-[60]"
     />

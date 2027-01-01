@@ -157,7 +157,7 @@ export function HomeView() {
     () => banners.filter((b) => Boolean(b.imageUrl || b.externalUrl)),
     [banners]
   );
-  const displayedCategories = showAllCats ? categories : categories.slice(0, 8);
+  const displayedCategories = showAllCats ? categories : categories.slice(0, 7);
 
   return (
     <div className="space-y-12 pb-16">
@@ -418,6 +418,27 @@ export function HomeView() {
               </p>
               <p className={`text-xs text-slate-500 truncate mt-0.5 ${lang === 'ur' ? 'font-urdu' : ''}`}>
                 {lang === 'ur' ? 'ایپس اور ٹولز' : 'Apps & Tools'}
+              </p>
+            </div>
+          </button>
+
+          {/* Movies Hub Icon Card */}
+          <button
+            type="button"
+            onClick={() => navigate('movies')}
+            className="group bg-white border border-slate-200/90 hover:border-rose-400 rounded-2xl p-4 sm:p-5 text-center shadow-2xs hover:shadow-lg hover:shadow-rose-950/10 hover:-translate-y-1 transition-all duration-200 flex flex-col items-center justify-center gap-3"
+          >
+            <CategoryHdLogo name="Film" size="lg" />
+            <div className="min-w-0 w-full">
+              <p
+                className={`text-sm font-bold text-slate-900 group-hover:text-rose-700 truncate transition-colors ${
+                  lang === 'ur' ? 'font-urdu' : ''
+                }`}
+              >
+                {lang === 'ur' ? 'موویز' : 'Movies'}
+              </p>
+              <p className={`text-xs text-slate-500 truncate mt-0.5 ${lang === 'ur' ? 'font-urdu' : ''}`}>
+                {lang === 'ur' ? 'فلمیں اور سیریز' : 'HD & Series'}
               </p>
             </div>
           </button>

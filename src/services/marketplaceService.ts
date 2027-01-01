@@ -2025,12 +2025,15 @@ const VALID_DOWNLOAD_PLATFORMS = new Set<DownloadPlatform>([
 ]);
 
 function normalizeDownloadItem(raw: Partial<DownloadItem>, fallbackId: string): DownloadItem {
-  const safeType: DownloadType = raw.type === 'software' ? 'software' : 'game';
+  const safeType: DownloadType =
+    raw.type === 'software' ? 'software' : raw.type === 'movie' ? 'movie' : 'game';
   const safePlatform: DownloadPlatform =
     raw.platform && VALID_DOWNLOAD_PLATFORMS.has(raw.platform)
       ? raw.platform
       : safeType === 'game'
       ? 'Android'
+      : safeType === 'movie'
+      ? 'Cross-Platform'
       : 'Windows';
   return {
     id: raw.id || fallbackId,
@@ -2154,7 +2157,9 @@ export async function adminCreateDownloadItem(
   adminName: string,
   input: DownloadItemInput
 ): Promise<DownloadItem> {
-  const itemId = makeSafeId(input.type === 'software' ? 'sw' : 'gm');
+  const safeType: DownloadType =
+    input.type === 'software' ? 'software' : input.type === 'movie' ? 'movie' : 'game';
+  const itemId = makeSafeId(safeType === 'software' ? 'sw' : safeType === 'movie' ? 'mv' : 'gm');
   const path = `downloads/${itemId}`;
   const title = clampStr(input.title, FIELD_LIMITS.DOWNLOAD_TITLE_MAX);
   const description = clampStr(input.description, FIELD_LIMITS.DOWNLOAD_DESC_MAX);
@@ -2171,11 +2176,15 @@ export async function adminCreateDownloadItem(
 
   const payload: Record<string, unknown> = {
     id: itemId,
-    type: input.type === 'software' ? 'software' : 'game',
+    type: safeType,
     title,
     description,
     category: category.length >= 2 ? category : 'Other',
-    platform: VALID_DOWNLOAD_PLATFORMS.has(input.platform) ? input.platform : 'Android',
+    platform: VALID_DOWNLOAD_PLATFORMS.has(input.platform)
+      ? input.platform
+      : safeType === 'movie'
+      ? 'Cross-Platform'
+      : 'Android',
     downloadUrl,
     isActive: input.isActive !== false,
     featured: Boolean(input.featured),
@@ -2217,7 +2226,9 @@ export async function adminUpdateDownloadItem(
     updatedAt: serverTimestamp(),
   };
 
-  if (updates.type !== undefined) clean.type = updates.type === 'software' ? 'software' : 'game';
+  if (updates.type !== undefined) {
+    clean.type = updates.type === 'software' ? 'software' : updates.type === 'movie' ? 'movie' : 'game';
+  }
   if (updates.title !== undefined) {
     const title = clampStr(updates.title, FIELD_LIMITS.DOWNLOAD_TITLE_MAX);
     if (title.length < FIELD_LIMITS.DOWNLOAD_TITLE_MIN) {

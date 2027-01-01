@@ -73,6 +73,11 @@ export function Footer() {
                 </button>
               </li>
               <li>
+                <button type="button" onClick={() => navigate('movies')} className="font-semibold text-rose-700 hover:underline">
+                  {lang === 'ur' ? 'موویز ڈاؤن لوڈ پینل' : 'Movies Download Hub'}
+                </button>
+              </li>
+              <li>
                 <button type="button" onClick={() => navigate('alerts')} className="font-semibold text-emerald-700 hover:underline">
                   {lang === 'ur' ? 'شہر وار نیوز الرٹس' : 'News Alerts'}
                 </button>

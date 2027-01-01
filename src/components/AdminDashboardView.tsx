@@ -1146,7 +1146,7 @@ export function AdminDashboardView() {
             { key: 'ads', label: `Ads (${stats.pendingAds} Pending)`, icon: Activity },
             { key: 'paid', label: `Paid Featured (${allPaidAds.length})`, icon: Crown },
             { key: 'demo', label: `Demo Listings (${allDemoAds.length})`, icon: Database },
-            { key: 'downloads', label: `Games & Software (${allDownloads.length})`, icon: Gamepad2 },
+            { key: 'downloads', label: `Games, Software & Movies (${allDownloads.length})`, icon: Gamepad2 },
             { key: 'alerts', label: 'News Alerts', icon: Bell },
             { key: 'users', label: `Users (${stats.totalUsers})`, icon: Users },
             { key: 'categories', label: 'Categories', icon: FolderKanban },

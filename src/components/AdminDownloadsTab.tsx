@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Film,
   Gamepad2,
   HardDrive,
   ImagePlus,
@@ -44,6 +45,7 @@ import {
   DOWNLOAD_PLATFORMS,
   FIELD_LIMITS,
   GAME_CATEGORIES,
+  MOVIE_CATEGORIES,
   SOFTWARE_CATEGORIES,
   type DownloadItem,
   type DownloadPlatform,
@@ -116,8 +118,9 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
   const stats = useMemo(() => {
     const gamesCount = items.filter((i) => i.type === 'game').length;
     const softwareCount = items.filter((i) => i.type === 'software').length;
+    const moviesCount = items.filter((i) => i.type === 'movie').length;
     const totalDownloads = items.reduce((sum, i) => sum + (i.downloadsCount || 0), 0);
-    return { total: items.length, gamesCount, softwareCount, totalDownloads };
+    return { total: items.length, gamesCount, softwareCount, moviesCount, totalDownloads };
   }, [items]);
 
   const filteredItems = useMemo(() => {
@@ -134,14 +137,31 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
     });
   }, [items, typeFilter, search]);
 
-  const categoryOptions = itemType === 'game' ? GAME_CATEGORIES : SOFTWARE_CATEGORIES;
+  const categoryOptions =
+    itemType === 'game'
+      ? GAME_CATEGORIES
+      : itemType === 'movie'
+      ? MOVIE_CATEGORIES
+      : SOFTWARE_CATEGORIES;
 
   const openCreateModal = (defaultType: DownloadType) => {
     setEditingItem(null);
     setItemType(defaultType);
     setTitle('');
-    setPlatform(defaultType === 'game' ? 'Android' : 'Windows');
-    setCategory(defaultType === 'game' ? GAME_CATEGORIES[0] : SOFTWARE_CATEGORIES[0]);
+    setPlatform(
+      defaultType === 'game'
+        ? 'Android'
+        : defaultType === 'movie'
+        ? 'Cross-Platform'
+        : 'Windows'
+    );
+    setCategory(
+      defaultType === 'game'
+        ? GAME_CATEGORIES[0]
+        : defaultType === 'movie'
+        ? MOVIE_CATEGORIES[0]
+        : SOFTWARE_CATEGORIES[0]
+    );
     setVersion('v1.0');
     setFileSize('');
     setDeveloper('');
@@ -178,12 +198,23 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
 
   const handleTypeSwitch = (nextType: DownloadType) => {
     setItemType(nextType);
-    const nextCats = nextType === 'game' ? GAME_CATEGORIES : SOFTWARE_CATEGORIES;
+    const nextCats =
+      nextType === 'game'
+        ? GAME_CATEGORIES
+        : nextType === 'movie'
+        ? MOVIE_CATEGORIES
+        : SOFTWARE_CATEGORIES;
     if (!nextCats.includes(category)) {
       setCategory(nextCats[0]);
     }
     if (!editingItem) {
-      setPlatform(nextType === 'game' ? 'Android' : 'Windows');
+      setPlatform(
+        nextType === 'game'
+          ? 'Android'
+          : nextType === 'movie'
+          ? 'Cross-Platform'
+          : 'Windows'
+      );
     }
   };
 
@@ -270,7 +301,12 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
         notify(`Updated "${cleanTitle}".`, 'success');
       } else {
         await adminCreateDownloadItem(adminUid, adminName, payload);
-        notify(`Published "${cleanTitle}" to ${itemType === 'game' ? 'Games' : 'Software'} Hub.`, 'success');
+        notify(
+          `Published "${cleanTitle}" to ${
+            itemType === 'game' ? 'Games' : itemType === 'movie' ? 'Movies' : 'Software'
+          } Hub.`,
+          'success'
+        );
       }
       setFormOpen(false);
     } catch (err) {
@@ -311,7 +347,9 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
   };
 
   const handleCopyHubUrl = async (type: DownloadType) => {
-    const url = `${window.location.origin}/${type === 'game' ? 'games' : 'software'}`;
+    const url = `${window.location.origin}/${
+      type === 'game' ? 'games' : type === 'movie' ? 'movies' : 'software'
+    }`;
     const ok = await copyTextToClipboard(url);
     notify(ok ? `Copied ${url}` : url, ok ? 'success' : 'info');
   };
@@ -319,7 +357,7 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
   return (
     <div className="space-y-6">
       {/* Top KPI Summary */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Items</p>
           <p className="text-2xl font-extrabold text-slate-900 mt-1">{stats.total}</p>
@@ -335,6 +373,12 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
             <Laptop className="w-3.5 h-3.5" /> Software (/software)
           </p>
           <p className="text-2xl font-extrabold text-sky-950 mt-1">{stats.softwareCount}</p>
+        </div>
+        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-rose-700 flex items-center gap-1.5">
+            <Film className="w-3.5 h-3.5" /> Movies (/movies)
+          </p>
+          <p className="text-2xl font-extrabold text-rose-950 mt-1">{stats.moviesCount}</p>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-4">
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
@@ -368,6 +412,7 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
               { id: 'all', label: `All (${stats.total})` },
               { id: 'game', label: `Games (${stats.gamesCount})` },
               { id: 'software', label: `Software (${stats.softwareCount})` },
+              { id: 'movie', label: `Movies (${stats.moviesCount})` },
             ] as const
           ).map((pill) => (
             <button
@@ -415,6 +460,14 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
           </button>
           <button
             type="button"
+            onClick={() => openCreateModal('movie')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Movie</span>
+          </button>
+          <button
+            type="button"
             onClick={() => handleCopyHubUrl('game')}
             className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-700"
             title="Copy /games link"
@@ -431,6 +484,15 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
             <Copy className="w-3.5 h-3.5" />
             <span>/software</span>
           </button>
+          <button
+            type="button"
+            onClick={() => handleCopyHubUrl('movie')}
+            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-700"
+            title="Copy /movies link"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>/movies</span>
+          </button>
         </div>
       </div>
 
@@ -439,9 +501,9 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
         {filteredItems.length === 0 ? (
           <div className="px-6 py-14 text-center space-y-2">
             <HardDrive className="w-8 h-8 text-slate-300 mx-auto" />
-            <p className="text-sm font-bold text-slate-800">No games or software uploaded yet</p>
+            <p className="text-sm font-bold text-slate-800">No games, software, or movies uploaded yet</p>
             <p className="text-xs text-slate-500">
-              Click <strong>Add Game</strong> or <strong>Add Software</strong> above to publish your first download.
+              Click <strong>Add Game</strong>, <strong>Add Software</strong>, or <strong>Add Movie</strong> above to publish your first item.
             </p>
           </div>
         ) : (
@@ -475,6 +537,8 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
                               />
                             ) : item.type === 'game' ? (
                               <Gamepad2 className="w-4 h-4 text-emerald-700" />
+                            ) : item.type === 'movie' ? (
+                              <Film className="w-4 h-4 text-rose-700" />
                             ) : (
                               <Laptop className="w-4 h-4 text-sky-700" />
                             )}
@@ -492,12 +556,18 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold text-[11px] ${
                             item.type === 'game'
                               ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                              : item.type === 'movie'
+                              ? 'bg-rose-50 text-rose-800 border border-rose-200'
                               : 'bg-sky-50 text-sky-800 border border-sky-200'
                           }`}
                         >
                           {item.type === 'game' ? (
                             <>
                               <Gamepad2 className="w-3 h-3" /> Game
+                            </>
+                          ) : item.type === 'movie' ? (
+                            <>
+                              <Film className="w-3 h-3" /> Movie
                             </>
                           ) : (
                             <>
@@ -624,8 +694,8 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
             <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
               <h3 className="text-base font-extrabold text-slate-900">
                 {editingItem
-                  ? `Edit ${itemType === 'game' ? 'Game' : 'Software'}`
-                  : `Upload New ${itemType === 'game' ? 'Game' : 'Software'}`}
+                  ? `Edit ${itemType === 'game' ? 'Game' : itemType === 'movie' ? 'Movie' : 'Software'}`
+                  : `Upload New ${itemType === 'game' ? 'Game' : itemType === 'movie' ? 'Movie' : 'Software'}`}
               </h3>
               <button
                 type="button"
@@ -638,26 +708,36 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
 
             <div className="p-6 space-y-4">
               {/* Type Switcher */}
-              <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+              <div className="grid grid-cols-3 gap-2 p-1 bg-slate-100 rounded-xl">
                 <button
                   type="button"
                   onClick={() => handleTypeSwitch('game')}
-                  className={`inline-flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-bold transition-colors ${
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors ${
                     itemType === 'game' ? 'bg-emerald-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <Gamepad2 className="w-4 h-4" />
-                  <span>Game (/games)</span>
+                  <span>Game</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleTypeSwitch('software')}
-                  className={`inline-flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-bold transition-colors ${
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors ${
                     itemType === 'software' ? 'bg-sky-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <Laptop className="w-4 h-4" />
-                  <span>Software (/software)</span>
+                  <span>Software</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTypeSwitch('movie')}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                    itemType === 'movie' ? 'bg-rose-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Film className="w-4 h-4" />
+                  <span>Movie</span>
                 </button>
               </div>
 
@@ -673,7 +753,13 @@ export function AdminDownloadsTab({ adminUid, adminName, items, notify }: AdminD
                     maxLength={FIELD_LIMITS.DOWNLOAD_TITLE_MAX}
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder={itemType === 'game' ? 'e.g., Subway Surfers MOD APK' : 'e.g., VLC Media Player 64-bit'}
+                    placeholder={
+                      itemType === 'game'
+                        ? 'e.g., Subway Surfers MOD APK'
+                        : itemType === 'movie'
+                        ? 'e.g., Inception (2010) 1080p Dual Audio'
+                        : 'e.g., VLC Media Player 64-bit'
+                    }
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   />
                 </div>

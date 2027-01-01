@@ -7,6 +7,7 @@ import {
   Download,
   Dumbbell,
   Factory,
+  Film,
   Gamepad2,
   Home,
   Laptop,
@@ -272,6 +273,12 @@ const CATEGORY_THEMES: Record<string, CategoryTheme> = {
     shadow: 'shadow-sky-500/25',
     accentDot: '#FDE047',
   },
+  Film: {
+    gradient: 'from-rose-600 via-red-600 to-amber-500',
+    ring: 'ring-rose-500/25',
+    shadow: 'shadow-rose-500/25',
+    accentDot: '#FDE047',
+  },
 };
 
 function renderHdCategorySvg(name: string, uid: string) {
@@ -509,6 +516,15 @@ function renderHdCategorySvg(name: string, uid: string) {
           <rect x="13" y="37" width="22" height="3.2" rx="1.6" fill="#FDE047" />
         </svg>
       );
+    case 'Film':
+      return (
+        <svg viewBox="0 0 48 48" className="w-9 h-9 drop-shadow-sm" fill="none" aria-hidden="true">
+          <rect x="7" y="16" width="34" height="23" rx="4.5" fill="#FFFFFF" />
+          <path d="M7.5 17.5L39.5 10L41 16L9 23.5L7.5 17.5Z" fill="#FEF08A" />
+          <path d="M14 16L17 21.6M22 14.1L25 19.7M30 12.2L33 17.8" stroke="#E11D48" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M20.5 23.5L30.5 29L20.5 34.5V23.5Z" fill="#E11D48" />
+        </svg>
+      );
     default:
       return (
         <svg viewBox="0 0 48 48" className="w-9 h-9 drop-shadow-sm" fill="none" aria-hidden="true">
@@ -578,6 +594,8 @@ export function CategoryIcon({ name, className = 'w-5 h-5' }: { name: string; cl
       return <Gamepad2 className={className} />;
     case 'Download':
       return <Download className={className} />;
+    case 'Film':
+      return <Film className={className} />;
     default:
       return <Package className={className} />;
   }
