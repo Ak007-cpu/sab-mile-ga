@@ -26,8 +26,19 @@ export function isValidNumericId(raw?: string): string | null {
 
 const AD_SAFE_PASSIVE_VIEWS = new Set(['home', 'browse', 'ad-detail', 'games', 'software', 'property-bot']);
 
-function isAdBypassRoute(): boolean {
+export function isAdminNoAdsDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem('smg_admin_no_ads') === '1';
+  } catch {
+    return false;
+  }
+}
+
+function isAdBypassRoute(isAdmin = false): boolean {
+  if (isAdmin) return true;
   if (typeof window === 'undefined') return true;
+  if (isAdminNoAdsDevice()) return true;
   if (window.location.pathname.startsWith('/admin')) return true;
   if (window.location.pathname.startsWith('/alerts')) return true;
   const params = new URLSearchParams(window.location.search);
@@ -40,12 +51,14 @@ export function getActiveAdsterraSmartlinkUrl(
     adsterraSmartlinkEnabled?: boolean;
     adsterraSmartlinkUrl?: string;
   },
-  view: string
+  view: string,
+  isAdmin = false
 ): string | null {
   if (
+    isAdmin ||
     view === 'admin' ||
     view === 'alerts' ||
-    isAdBypassRoute() ||
+    isAdBypassRoute(isAdmin) ||
     siteSettings.adsterraEnabled === false ||
     siteSettings.adsterraSmartlinkEnabled === false
   ) {
@@ -78,11 +91,11 @@ export function hasLoadedThirdPartyAdScripts(): boolean {
 }
 
 export function AdsterraManager() {
-  const { siteSettings, view } = useApp();
+  const { siteSettings, view, isAdmin } = useApp();
 
-  const onBypassRoute = isAdBypassRoute();
+  const onBypassRoute = isAdBypassRoute(isAdmin);
   const isPassivePublicView = AD_SAFE_PASSIVE_VIEWS.has(view);
-  const canLoadAnyAds = !onBypassRoute && view !== 'admin' && isPassivePublicView;
+  const canLoadAnyAds = !onBypassRoute && !isAdmin && view !== 'admin' && isPassivePublicView;
 
   const adsterraMasterEnabled = canLoadAnyAds && siteSettings.adsterraEnabled !== false;
   // Popunder is strictly opt-in (default OFF) because click-hijack popunders break Back navigation on mobile & iframes
@@ -135,11 +148,12 @@ export function AdsterraManager() {
 }
 
 export function AdsterraSmartlinkBanner() {
-  const { siteSettings, lang, view } = useApp();
+  const { siteSettings, lang, view, isAdmin } = useApp();
 
   if (
+    isAdmin ||
     view === 'admin' ||
-    isAdBypassRoute() ||
+    isAdBypassRoute(isAdmin) ||
     siteSettings.adsterraEnabled === false ||
     siteSettings.adsterraSmartlinkEnabled === false
   ) {
@@ -236,12 +250,12 @@ function OneTimeSponsorDialog({
   onOfferClick,
   onClose,
 }: OneTimeSponsorDialogProps) {
-  const { siteSettings, lang, view } = useApp();
+  const { siteSettings, lang, view, isAdmin } = useApp();
   const [open, setOpen] = useState(false);
   const [offerClicked, setOfferClicked] = useState(false);
   const shownForKeyRef = useRef('');
 
-  const safeUrl = getActiveAdsterraSmartlinkUrl(siteSettings, view);
+  const safeUrl = getActiveAdsterraSmartlinkUrl(siteSettings, view, isAdmin);
 
   const handleClose = () => {
     setOpen(false);
@@ -478,8 +492,8 @@ export function getSoftwarePopupStorageKey(softwareId: string): string {
 const GLOBAL_POPUP_EXCLUDED_VIEWS = new Set(['admin', 'alerts', 'ad-detail', 'property-bot']);
 
 export function GlobalOneTimeSponsorPopup() {
-  const { view, authModalOpen } = useApp();
-  const shouldShow = !GLOBAL_POPUP_EXCLUDED_VIEWS.has(view) && !authModalOpen;
+  const { view, authModalOpen, isAdmin } = useApp();
+  const shouldShow = !isAdmin && !GLOBAL_POPUP_EXCLUDED_VIEWS.has(view) && !authModalOpen;
 
   return (
     <OneTimeSponsorDialog
@@ -611,8 +625,8 @@ export function GameDownloadAdGateModal({
   onUnlocked?: (gameId: string) => void;
   onClose: () => void;
 }) {
-  const { siteSettings, lang, view } = useApp();
-  const safeUrl = getActiveAdsterraSmartlinkUrl(siteSettings, view);
+  const { siteSettings, lang, view, isAdmin } = useApp();
+  const safeUrl = getActiveAdsterraSmartlinkUrl(siteSettings, view, isAdmin);
   const [step, setStep] = useState<'watch' | 'countdown' | 'ready'>(() =>
     isGameDownloadUnlocked(gameId) ? 'ready' : 'watch'
   );
@@ -859,10 +873,11 @@ const ADSTERRA_NATIVE_BANNER_SRC = 'https://bicea.org/21/7d89e0c05b02ccf04473e50
 const ADSTERRA_NATIVE_CONTAINER_ID = 'container-7d89e0c05b02ccf04473e50363639da0';
 
 export function AdsterraNativeBanner() {
-  const { siteSettings, view } = useApp();
+  const { siteSettings, view, isAdmin } = useApp();
   const enabled =
+    !isAdmin &&
     view !== 'admin' &&
-    !isAdBypassRoute() &&
+    !isAdBypassRoute(isAdmin) &&
     AD_SAFE_PASSIVE_VIEWS.has(view) &&
     siteSettings.adsterraEnabled !== false;
 
@@ -904,10 +919,11 @@ export function AdsterraNativeBanner() {
 }
 
 export function AdsterraBanner468x60() {
-  const { siteSettings, view } = useApp();
+  const { siteSettings, view, isAdmin } = useApp();
   const enabled =
+    !isAdmin &&
     view !== 'admin' &&
-    !isAdBypassRoute() &&
+    !isAdBypassRoute(isAdmin) &&
     AD_SAFE_PASSIVE_VIEWS.has(view) &&
     siteSettings.adsterraEnabled !== false;
 
@@ -937,10 +953,11 @@ export function AdsterraBanner468x60() {
 }
 
 export function AdsterraBanner320x50({ compact = false }: { compact?: boolean }) {
-  const { siteSettings, view } = useApp();
+  const { siteSettings, view, isAdmin } = useApp();
   const enabled =
+    !isAdmin &&
     view !== 'admin' &&
-    !isAdBypassRoute() &&
+    !isAdBypassRoute(isAdmin) &&
     AD_SAFE_PASSIVE_VIEWS.has(view) &&
     siteSettings.adsterraEnabled !== false;
 

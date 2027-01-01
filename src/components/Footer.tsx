@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CheckCircle2, Download, ExternalLink, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { getApkAnchorProps, isSafeApkUrl } from '../lib/apkUtils';
-import { isValidAdsterraHttpsUrl } from './AdsterraManager';
+import { isAdminNoAdsDevice, isValidAdsterraHttpsUrl } from './AdsterraManager';
 import { BrandLogo } from './BrandLogo';
 
 export function Footer() {
@@ -155,7 +155,9 @@ export function Footer() {
                   </div>
                 );
               })()}
-            {siteSettings.adsterraEnabled !== false &&
+            {!isAdmin &&
+              !isAdminNoAdsDevice() &&
+              siteSettings.adsterraEnabled !== false &&
               siteSettings.adsterraSmartlinkEnabled !== false &&
               isValidAdsterraHttpsUrl(siteSettings.adsterraSmartlinkUrl) && (
                 <div className="pt-1">

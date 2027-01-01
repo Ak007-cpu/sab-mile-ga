@@ -268,6 +268,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ]);
       setUserPrivate(priv);
       setIsAdmin(adminFlag);
+      try {
+        if (adminFlag) {
+          window.localStorage.setItem('smg_admin_no_ads', '1');
+        } else {
+          window.localStorage.removeItem('smg_admin_no_ads');
+        }
+      } catch {
+        // ignore storage restriction
+      }
     } catch (err) {
       console.error('Failed to load user details:', err);
     }
@@ -561,6 +570,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const handleLogout = useCallback(async () => {
+    try {
+      window.localStorage.removeItem('smg_admin_no_ads');
+    } catch {
+      // ignore storage restriction
+    }
     await signOut(auth);
     notify('Signed out securely.', 'info');
     if (view === 'dashboard' || view === 'post-ad' || view === 'edit-ad' || view === 'messages') {

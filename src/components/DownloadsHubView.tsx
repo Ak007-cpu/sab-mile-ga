@@ -65,7 +65,7 @@ function getPlatformIcon(platform: DownloadPlatform) {
 }
 
 export function DownloadsHubView({ type }: DownloadsHubViewProps) {
-  const { lang, navigate, siteSettings, view } = useApp();
+  const { lang, navigate, siteSettings, view, isAdmin } = useApp();
   const isGames = type === 'game';
 
   const [items, setItems] = useState<DownloadItem[]>([]);
@@ -78,7 +78,7 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
   const [pendingDownloadItem, setPendingDownloadItem] = useState<DownloadItem | null>(null);
   const [unlockedGameIds, setUnlockedGameIds] = useState<Record<string, boolean>>({});
 
-  const smartlinkUrl = getActiveAdsterraSmartlinkUrl(siteSettings, view);
+  const smartlinkUrl = getActiveAdsterraSmartlinkUrl(siteSettings, view, isAdmin);
   const enableItemPopup = Boolean(smartlinkUrl);
   const enableGameAdGate = isGames && Boolean(smartlinkUrl);
   const closePendingDownload = useCallback(() => setPendingDownloadItem(null), []);
