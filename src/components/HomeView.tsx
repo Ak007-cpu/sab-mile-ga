@@ -157,7 +157,7 @@ export function HomeView() {
     () => banners.filter((b) => Boolean(b.imageUrl || b.externalUrl)),
     [banners]
   );
-  const displayedCategories = showAllCats ? categories : categories.slice(0, 10);
+  const displayedCategories = showAllCats ? categories : categories.slice(0, 8);
 
   return (
     <div className="space-y-12 pb-16">
@@ -379,6 +379,48 @@ export function HomeView() {
               </div>
             </button>
           ))}
+
+          {/* Games Download Hub Icon Card */}
+          <button
+            type="button"
+            onClick={() => navigate('games')}
+            className="group bg-white border border-slate-200/90 hover:border-fuchsia-400 rounded-2xl p-4 sm:p-5 text-center shadow-2xs hover:shadow-lg hover:shadow-fuchsia-950/10 hover:-translate-y-1 transition-all duration-200 flex flex-col items-center justify-center gap-3"
+          >
+            <CategoryHdLogo name="Gamepad2" size="lg" />
+            <div className="min-w-0 w-full">
+              <p
+                className={`text-sm font-bold text-slate-900 group-hover:text-fuchsia-700 truncate transition-colors ${
+                  lang === 'ur' ? 'font-urdu' : ''
+                }`}
+              >
+                {lang === 'ur' ? 'گیمز' : 'Games'}
+              </p>
+              <p className={`text-xs text-slate-500 truncate mt-0.5 ${lang === 'ur' ? 'font-urdu' : ''}`}>
+                {lang === 'ur' ? 'ڈاؤن لوڈ پینل' : 'Download Hub'}
+              </p>
+            </div>
+          </button>
+
+          {/* Software Download Hub Icon Card */}
+          <button
+            type="button"
+            onClick={() => navigate('software')}
+            className="group bg-white border border-slate-200/90 hover:border-sky-400 rounded-2xl p-4 sm:p-5 text-center shadow-2xs hover:shadow-lg hover:shadow-sky-950/10 hover:-translate-y-1 transition-all duration-200 flex flex-col items-center justify-center gap-3"
+          >
+            <CategoryHdLogo name="Download" size="lg" />
+            <div className="min-w-0 w-full">
+              <p
+                className={`text-sm font-bold text-slate-900 group-hover:text-sky-700 truncate transition-colors ${
+                  lang === 'ur' ? 'font-urdu' : ''
+                }`}
+              >
+                {lang === 'ur' ? 'سافٹ ویئر' : 'Software'}
+              </p>
+              <p className={`text-xs text-slate-500 truncate mt-0.5 ${lang === 'ur' ? 'font-urdu' : ''}`}>
+                {lang === 'ur' ? 'ایپس اور ٹولز' : 'Apps & Tools'}
+              </p>
+            </div>
+          </button>
         </div>
       </section>
 

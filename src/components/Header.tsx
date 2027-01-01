@@ -8,7 +8,7 @@ export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleNavClick = (
-    target: 'browse' | 'games' | 'software' | 'dashboard' | 'messages' | 'admin' | 'home',
+    target: 'browse' | 'dashboard' | 'messages' | 'admin' | 'home',
     categoryId?: string
   ) => {
     setMobileMenuOpen(false);
@@ -53,12 +53,6 @@ export function Header() {
         <nav className="hidden md:flex items-center gap-4 lg:gap-6" aria-label="Primary navigation">
           <button type="button" onClick={() => handleNavClick('browse')} className={linkClass(view === 'browse')}>
             {t('navBrowse')}
-          </button>
-          <button type="button" onClick={() => handleNavClick('games')} className={linkClass(view === 'games')}>
-            {t('navGames')}
-          </button>
-          <button type="button" onClick={() => handleNavClick('software')} className={linkClass(view === 'software')}>
-            {t('navSoftware')}
           </button>
           {firebaseUser ? (
             <button type="button" onClick={() => handleNavClick('dashboard')} className={linkClass(view === 'dashboard')}>
@@ -119,20 +113,6 @@ export function Header() {
             className="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             {t('navBrowse')}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleNavClick('games')}
-            className="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-emerald-800 hover:bg-emerald-50"
-          >
-            {t('navGames')}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleNavClick('software')}
-            className="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-sky-800 hover:bg-sky-50"
-          >
-            {t('navSoftware')}
           </button>
           <button
             type="button"

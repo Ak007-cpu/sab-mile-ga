@@ -4,8 +4,10 @@ import {
   Briefcase,
   Building2,
   Car,
+  Download,
   Dumbbell,
   Factory,
+  Gamepad2,
   Home,
   Laptop,
   Package,
@@ -258,6 +260,18 @@ const CATEGORY_THEMES: Record<string, CategoryTheme> = {
     shadow: 'shadow-purple-500/25',
     accentDot: '#FDE047',
   },
+  Gamepad2: {
+    gradient: 'from-fuchsia-600 via-purple-600 to-indigo-600',
+    ring: 'ring-fuchsia-500/25',
+    shadow: 'shadow-fuchsia-500/25',
+    accentDot: '#38BDF8',
+  },
+  Download: {
+    gradient: 'from-cyan-600 via-sky-600 to-emerald-500',
+    ring: 'ring-sky-500/25',
+    shadow: 'shadow-sky-500/25',
+    accentDot: '#FDE047',
+  },
 };
 
 function renderHdCategorySvg(name: string, uid: string) {
@@ -467,6 +481,34 @@ function renderHdCategorySvg(name: string, uid: string) {
           <circle cx="34" cy="6.5" r="2" fill="#FEF08A" />
         </svg>
       );
+    case 'Gamepad2':
+      return (
+        <svg viewBox="0 0 48 48" className="w-9 h-9 drop-shadow-sm" fill="none" aria-hidden="true">
+          <path
+            d="M14 17H34C38.4 17 41.8 20.8 41.2 25.2L40 33.4C39.6 36.2 36.3 37.5 34.1 35.6L29.6 31.6H18.4L13.9 35.6C11.7 37.5 8.4 36.2 8 33.4L6.8 25.2C6.2 20.8 9.6 17 14 17Z"
+            fill="#FFFFFF"
+          />
+          <rect x="13.5" y="23.5" width="7" height="2.6" rx="1.3" fill="#7C3AED" />
+          <rect x="15.7" y="21.3" width="2.6" height="7" rx="1.3" fill="#7C3AED" />
+          <circle cx="31.5" cy="22.8" r="2" fill="#F43F5E" />
+          <circle cx="35.2" cy="26.2" r="2" fill="#F59E0B" />
+          <circle cx="28.2" cy="26.2" r="2" fill="#0EA5E9" />
+          <circle cx="31.5" cy="29.4" r="1.8" fill="#10B981" />
+        </svg>
+      );
+    case 'Download':
+      return (
+        <svg viewBox="0 0 48 48" className="w-9 h-9 drop-shadow-sm" fill="none" aria-hidden="true">
+          <rect x="8" y="9" width="32" height="26" rx="4.5" fill="#FFFFFF" />
+          <path d="M8 13.5C8 11 10 9 12.5 9H35.5C38 9 40 11 40 13.5V16H8V13.5Z" fill="#BAE6FD" />
+          <circle cx="13" cy="12.5" r="1.4" fill="#F43F5E" />
+          <circle cx="17.5" cy="12.5" r="1.4" fill="#F59E0B" />
+          <circle cx="22" cy="12.5" r="1.4" fill="#10B981" />
+          <path d="M24 20V31" stroke="#0284C7" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M18.5 26L24 31.5L29.5 26" stroke="#0284C7" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="13" y="37" width="22" height="3.2" rx="1.6" fill="#FDE047" />
+        </svg>
+      );
     default:
       return (
         <svg viewBox="0 0 48 48" className="w-9 h-9 drop-shadow-sm" fill="none" aria-hidden="true">
@@ -532,6 +574,10 @@ export function CategoryIcon({ name, className = 'w-5 h-5' }: { name: string; cl
       return <Dumbbell className={className} />;
     case 'Factory':
       return <Factory className={className} />;
+    case 'Gamepad2':
+      return <Gamepad2 className={className} />;
+    case 'Download':
+      return <Download className={className} />;
     default:
       return <Package className={className} />;
   }
