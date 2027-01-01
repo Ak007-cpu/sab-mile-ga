@@ -474,16 +474,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       nextView: PageView,
       opts?: { ad?: Advertisement; adId?: string; chatId?: string; categoryId?: string }
     ) => {
-      // Entering Admin from a page with loaded third-party ad scripts does a clean reload
-      // so Popunder listeners are completely purged from memory.
-      if (nextView === 'admin') {
-        const hasAdScripts =
-          typeof document !== 'undefined' &&
-          Boolean(document.querySelector('script[data-adsterra-slot]'));
-        if (hasAdScripts) {
-          window.location.assign('/admin');
-          return;
-        }
+      // Entering Admin from another route always does a clean reload
+      // so third-party ad listeners (Monetag / Adsterra) are completely purged from memory.
+      if (nextView === 'admin' && typeof window !== 'undefined' && !window.location.pathname.startsWith('/admin')) {
+        window.location.assign('/admin');
+        return;
       }
 
       setView(nextView);
