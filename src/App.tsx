@@ -2,7 +2,7 @@ import { CheckCircle2, Info, AlertCircle, X } from 'lucide-react';
 import { AppProvider, useApp } from './contexts/AppContext';
 import { AdDetailView } from './components/AdDetailView';
 import { AdminDashboardView } from './components/AdminDashboardView';
-import { AdsterraManager } from './components/AdsterraManager';
+import { AdsterraManager, GlobalOneTimeSponsorPopup } from './components/AdsterraManager';
 import { GoogleAnalyticsManager } from './components/GoogleAnalyticsManager';
 import { AuthModal } from './components/AuthModal';
 import { BrowseView } from './components/BrowseView';
@@ -76,6 +76,7 @@ function MarketplaceShell() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <AdsterraManager />
+      <GlobalOneTimeSponsorPopup />
       <GoogleAnalyticsManager />
       <Header />
       <main className="flex-1">

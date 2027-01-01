@@ -8,6 +8,7 @@ import {
   HardDrive,
   Info,
   Laptop,
+  Lock,
   Monitor,
   Search,
   ShieldCheck,
@@ -29,10 +30,13 @@ import {
   AdsterraBanner320x50,
   AdsterraBanner468x60,
   AdsterraSmartlinkBanner,
+  GameDownloadAdGateModal,
   GameOneTimeSponsorPopup,
+  SoftwareOneTimeSponsorPopup,
   getActiveAdsterraSmartlinkUrl,
-  getGamePopupStorageKey,
+  getSoftwarePopupStorageKey,
   hasSeenSponsorPopup,
+  isGameDownloadUnlocked,
 } from './AdsterraManager';
 import {
   DOWNLOAD_PLATFORMS,
@@ -72,10 +76,15 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [selectedItem, setSelectedItem] = useState<DownloadItem | null>(null);
   const [pendingDownloadItem, setPendingDownloadItem] = useState<DownloadItem | null>(null);
+  const [unlockedGameIds, setUnlockedGameIds] = useState<Record<string, boolean>>({});
 
   const smartlinkUrl = getActiveAdsterraSmartlinkUrl(siteSettings, view);
-  const enableGamePopup = isGames && Boolean(smartlinkUrl);
+  const enableItemPopup = Boolean(smartlinkUrl);
+  const enableGameAdGate = isGames && Boolean(smartlinkUrl);
   const closePendingDownload = useCallback(() => setPendingDownloadItem(null), []);
+  const handleGameUnlocked = useCallback((gameId: string) => {
+    setUnlockedGameIds((prev) => ({ ...prev, [gameId]: true }));
+  }, []);
 
   useEffect(() => {
     setLoading(true);
@@ -145,8 +154,16 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
     );
   };
 
+  const isGameItemLocked = (item: DownloadItem) =>
+    enableGameAdGate && !unlockedGameIds[item.id] && !isGameDownloadUnlocked(item.id);
+
   const handleDownloadClick = (e: React.MouseEvent<HTMLAnchorElement>, item: DownloadItem) => {
-    if (enableGamePopup && !hasSeenSponsorPopup(getGamePopupStorageKey(item.id))) {
+    if (isGameItemLocked(item)) {
+      e.preventDefault();
+      setPendingDownloadItem(item);
+      return;
+    }
+    if (!isGames && enableItemPopup && !hasSeenSponsorPopup(getSoftwarePopupStorageKey(item.id))) {
       e.preventDefault();
       setPendingDownloadItem(item);
       return;
@@ -282,8 +299,20 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
                 className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors ${accentBtn}`}
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>{lang === 'ur' ? 'ڈاؤن لوڈ کریں' : 'Download'}</span>
-                {anchorProps.target === '_blank' && <ExternalLink className="w-3 h-3 opacity-80" />}
+                <span>
+                  {isGameItemLocked(item)
+                    ? lang === 'ur'
+                      ? 'ایڈ دیکھیں اور ڈاؤن لوڈ کریں'
+                      : 'Unlock Download'
+                    : lang === 'ur'
+                    ? 'ڈاؤن لوڈ کریں'
+                    : 'Download'}
+                </span>
+                {isGameItemLocked(item) ? (
+                  <Lock className="w-3 h-3 opacity-85" />
+                ) : (
+                  anchorProps.target === '_blank' && <ExternalLink className="w-3 h-3 opacity-80" />
+                )}
               </a>
             ) : (
               <span className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-400">
@@ -665,11 +694,19 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
                     >
                       <Download className="w-4 h-4" />
                       <span>
-                        {lang === 'ur'
+                        {isGameItemLocked(selectedItem)
+                          ? lang === 'ur'
+                            ? 'ایڈ دیکھیں اور گیم ڈاؤن لوڈ کریں'
+                            : 'View Ad & Download Game'
+                          : lang === 'ur'
                           ? 'ابھی ڈاؤن لوڈ کریں'
                           : `Download ${selectedItem.type === 'game' ? 'Game' : 'Software'}`}
                       </span>
-                      {anchorProps.target === '_blank' && <ExternalLink className="w-3.5 h-3.5 opacity-80" />}
+                      {isGameItemLocked(selectedItem) ? (
+                        <Lock className="w-3.5 h-3.5 opacity-85" />
+                      ) : (
+                        anchorProps.target === '_blank' && <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                      )}
                     </a>
                   );
                 })()}
@@ -686,7 +723,7 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
         </div>
       )}
 
-      {/* One-Time Sponsor Popup for Every Game (Details or Direct Download) */}
+      {/* Mandatory Ad-First Gate for Game Downloads & One-Time Popups for Details / Software */}
       {isGames && pendingDownloadItem ? (
         (() => {
           const pendingAnchor = getDownloadAnchorProps(
@@ -695,9 +732,32 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
           );
           if (!pendingAnchor || !isSafeDownloadUrl(pendingDownloadItem.downloadUrl)) return null;
           return (
-            <GameOneTimeSponsorPopup
+            <GameDownloadAdGateModal
               gameId={pendingDownloadItem.id}
               gameTitle={pendingDownloadItem.title}
+              onUnlocked={handleGameUnlocked}
+              onClose={closePendingDownload}
+              downloadAction={{
+                href: pendingAnchor.href,
+                download: pendingAnchor.download,
+                target: pendingAnchor.target,
+                rel: pendingAnchor.rel,
+                onDownload: () => handleDownloadTrigger(pendingDownloadItem),
+              }}
+            />
+          );
+        })()
+      ) : !isGames && pendingDownloadItem ? (
+        (() => {
+          const pendingAnchor = getDownloadAnchorProps(
+            pendingDownloadItem.downloadUrl,
+            pendingDownloadItem.fileName
+          );
+          if (!pendingAnchor || !isSafeDownloadUrl(pendingDownloadItem.downloadUrl)) return null;
+          return (
+            <SoftwareOneTimeSponsorPopup
+              softwareId={pendingDownloadItem.id}
+              softwareTitle={pendingDownloadItem.title}
               active={true}
               immediate={true}
               onClose={closePendingDownload}
@@ -706,22 +766,27 @@ export function DownloadsHubView({ type }: DownloadsHubViewProps) {
                 download: pendingAnchor.download,
                 target: pendingAnchor.target,
                 rel: pendingAnchor.rel,
-                labelUr: 'اسکپ کریں اور گیم ڈاؤن لوڈ کریں',
-                labelEn: 'Skip & Download Game',
-                readyLabelUr: 'گیم ابھی ڈاؤن لوڈ کریں',
-                readyLabelEn: 'Download Game Now',
+                labelUr: 'اسکپ کریں اور ڈاؤن لوڈ کریں',
+                labelEn: 'Skip & Download',
+                readyLabelUr: 'ابھی ڈاؤن لوڈ کریں',
+                readyLabelEn: 'Download Now',
                 onClick: () => handleDownloadTrigger(pendingDownloadItem),
               }}
             />
           );
         })()
+      ) : selectedItem && isGames ? (
+        <GameOneTimeSponsorPopup
+          gameId={selectedItem.id}
+          gameTitle={selectedItem.title}
+          active={enableItemPopup}
+        />
       ) : (
-        isGames &&
         selectedItem && (
-          <GameOneTimeSponsorPopup
-            gameId={selectedItem.id}
-            gameTitle={selectedItem.title}
-            active={enableGamePopup}
+          <SoftwareOneTimeSponsorPopup
+            softwareId={selectedItem.id}
+            softwareTitle={selectedItem.title}
+            active={enableItemPopup}
           />
         )
       )}

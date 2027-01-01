@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Clock, Download, ExternalLink, Lock, Sparkles, X } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 
 export function isValidAdsterraHttpsUrl(raw?: string): string | null {
@@ -29,6 +29,7 @@ const AD_SAFE_PASSIVE_VIEWS = new Set(['home', 'browse', 'ad-detail', 'games', '
 function isAdBypassRoute(): boolean {
   if (typeof window === 'undefined') return true;
   if (window.location.pathname.startsWith('/admin')) return true;
+  if (window.location.pathname.startsWith('/alerts')) return true;
   const params = new URLSearchParams(window.location.search);
   return params.get('noads') === '1';
 }
@@ -43,6 +44,7 @@ export function getActiveAdsterraSmartlinkUrl(
 ): string | null {
   if (
     view === 'admin' ||
+    view === 'alerts' ||
     isAdBypassRoute() ||
     siteSettings.adsterraEnabled === false ||
     siteSettings.adsterraSmartlinkEnabled === false
@@ -59,6 +61,15 @@ export function hasSeenSponsorPopup(storageKey: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function getGameDownloadUnlockedKey(gameId: string): string {
+  return gameId ? `smg_game_dl_unlocked_${gameId}` : '';
+}
+
+export function isGameDownloadUnlocked(gameId: string): boolean {
+  const key = getGameDownloadUnlockedKey(gameId);
+  return key ? hasSeenSponsorPopup(key) : false;
 }
 
 export function hasLoadedThirdPartyAdScripts(): boolean {
@@ -460,6 +471,80 @@ export function getGamePopupStorageKey(gameId: string): string {
   return gameId ? `smg_game_popup_${gameId}` : '';
 }
 
+export function getSoftwarePopupStorageKey(softwareId: string): string {
+  return softwareId ? `smg_software_popup_${softwareId}` : '';
+}
+
+const GLOBAL_POPUP_EXCLUDED_VIEWS = new Set(['admin', 'alerts', 'ad-detail', 'property-bot']);
+
+export function GlobalOneTimeSponsorPopup() {
+  const { view, authModalOpen } = useApp();
+  const shouldShow = !GLOBAL_POPUP_EXCLUDED_VIEWS.has(view) && !authModalOpen;
+
+  return (
+    <OneTimeSponsorDialog
+      storageKey={shouldShow ? `smg_view_popup_${view}` : ''}
+      active={shouldShow}
+      eyebrowUr="اسپانسرڈ آفر"
+      eyebrowEn="Sponsored Offer"
+      titleUr="ایک بار کی خاص آفر دیکھنے کے لیے کلک کریں"
+      titleEn="One-Time Partner Offer"
+      bodyUr="اسپانسرڈ لنک نئے ٹیب میں کھلے گا — آپ محفوظ طریقے سے SAB MILE GA پر ہی رہیں گے۔"
+      bodyEn="This sponsored partner link opens safely in a new tab so you stay right on SAB MILE GA."
+      ctaUr="آفر دیکھیں"
+      ctaEn="View Sponsored Offer"
+      skipUr="جاری رکھیں (بند کریں)"
+      skipEn="Continue to Site"
+      zIndexClass="z-[55]"
+    />
+  );
+}
+
+export function SoftwareOneTimeSponsorPopup({
+  softwareId,
+  softwareTitle,
+  active,
+  immediate = false,
+  downloadAction,
+  onClose,
+}: {
+  softwareId: string;
+  softwareTitle?: string;
+  active: boolean;
+  immediate?: boolean;
+  downloadAction?: DownloadActionConfig;
+  onClose?: () => void;
+}) {
+  return (
+    <OneTimeSponsorDialog
+      storageKey={getSoftwarePopupStorageKey(softwareId)}
+      active={active && Boolean(softwareId)}
+      immediate={immediate}
+      downloadAction={downloadAction}
+      onClose={onClose}
+      eyebrowUr="اسپانسرڈ آفر"
+      eyebrowEn="Sponsored Offer"
+      titleUr={
+        softwareTitle
+          ? `${softwareTitle} — ایک بار آفر دیکھیں`
+          : 'سافٹ ویئر ڈاؤن لوڈ سے پہلے ایک آفر دیکھیں'
+      }
+      titleEn={
+        softwareTitle
+          ? `${softwareTitle} — One-Time Offer`
+          : 'One-Time Partner Offer — Software'
+      }
+      bodyUr="اسپانسرڈ لنک نئے ٹیب میں کھلے گا — آپ آسانی سے اسی صفحے پر ڈاؤن لوڈ کر سکیں گے۔"
+      bodyEn="This sponsored partner link opens safely in a new tab. You stay right here to view and download."
+      ctaUr="آفر دیکھیں"
+      ctaEn="View Sponsored Offer"
+      skipUr="سافٹ ویئر پر جائیں (بند کریں)"
+      skipEn="Skip & Continue"
+      zIndexClass="z-[60]"
+    />
+  );
+}
+
 export function GameOneTimeSponsorPopup({
   gameId,
   gameTitle,
@@ -494,14 +579,278 @@ export function GameOneTimeSponsorPopup({
           ? `${gameTitle} — One-Time Offer`
           : 'One-Time Partner Offer — Free Game'
       }
-      bodyUr="اسپانسرڈ لنک نئے ٹیب میں کھلے گا — آپ آسانی سے اپنی گیم اسی صفحے پر ڈاؤن لوڈ کر سکیں گے۔"
-      bodyEn="This sponsored partner link opens safely in a new tab. You stay right here to view and download your game."
+      bodyUr="اسپانسرڈ لنک نئے ٹیب میں کھلے گا — ڈاؤن لوڈ ان لاک کرنے کے لیے ایک بار ایڈ دیکھنا ضروری ہے۔"
+      bodyEn="This sponsored partner link opens safely in a new tab. Viewing the ad once unlocks the game download."
       ctaUr="آفر دیکھیں"
       ctaEn="View Sponsored Offer"
-      skipUr="گیم پر جائیں (بند کریں)"
-      skipEn="Skip & Continue to Game"
+      skipUr="گیم کی تفصیل دیکھیں (بند کریں)"
+      skipEn="Continue to Game Details"
       zIndexClass="z-[60]"
     />
+  );
+}
+
+const GAME_AD_UNLOCK_SECONDS = 5;
+
+export function GameDownloadAdGateModal({
+  gameId,
+  gameTitle,
+  downloadAction,
+  onUnlocked,
+  onClose,
+}: {
+  gameId: string;
+  gameTitle: string;
+  downloadAction: {
+    href: string;
+    download?: string;
+    target?: '_blank';
+    rel?: string;
+    onDownload: () => void;
+  };
+  onUnlocked?: (gameId: string) => void;
+  onClose: () => void;
+}) {
+  const { siteSettings, lang, view } = useApp();
+  const safeUrl = getActiveAdsterraSmartlinkUrl(siteSettings, view);
+  const [step, setStep] = useState<'watch' | 'countdown' | 'ready'>(() =>
+    isGameDownloadUnlocked(gameId) ? 'ready' : 'watch'
+  );
+  const [secondsLeft, setSecondsLeft] = useState(GAME_AD_UNLOCK_SECONDS);
+  const autoTriggeredRef = useRef(false);
+
+  useEffect(() => {
+    setStep(isGameDownloadUnlocked(gameId) ? 'ready' : 'watch');
+    setSecondsLeft(GAME_AD_UNLOCK_SECONDS);
+    autoTriggeredRef.current = false;
+  }, [gameId]);
+
+  useEffect(() => {
+    if (step !== 'countdown') return;
+    if (secondsLeft <= 0) {
+      const unlockKey = getGameDownloadUnlockedKey(gameId);
+      if (unlockKey && typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.setItem(unlockKey, '1');
+        } catch {
+          // ignore storage restriction
+        }
+      }
+      setStep('ready');
+      onUnlocked?.(gameId);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setSecondsLeft((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [step, secondsLeft, gameId, onUnlocked]);
+
+  useEffect(() => {
+    if (step !== 'ready' || autoTriggeredRef.current) return;
+    // Automatically start local file downloads without popup blockers;
+    // external download pages unlock the bright direct button below so no popup is blocked.
+    if (downloadAction.download && !downloadAction.target) {
+      autoTriggeredRef.current = true;
+      const a = document.createElement('a');
+      a.href = downloadAction.href;
+      a.download = downloadAction.download;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      downloadAction.onDownload();
+    }
+  }, [step, downloadAction]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  if (!safeUrl && step !== 'ready') {
+    return null;
+  }
+
+  const progressPct =
+    step === 'ready'
+      ? 100
+      : step === 'countdown'
+      ? Math.round(((GAME_AD_UNLOCK_SECONDS - secondsLeft) / GAME_AD_UNLOCK_SECONDS) * 100)
+      : 0;
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Unlock game download"
+      onClick={onClose}
+    >
+      <div
+        className="relative w-full max-w-md rounded-2xl overflow-hidden bg-white border border-slate-200 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="bg-gradient-to-r from-slate-950 via-emerald-950 to-slate-900 px-5 pt-5 pb-4 text-white">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cancel download"
+            className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-2">
+            {step === 'ready' ? (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
+            ) : (
+              <Lock className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {step === 'ready'
+                ? lang === 'ur'
+                  ? 'ڈاؤن لوڈ ان لاک ہو گیا'
+                  : 'Download Unlocked'
+                : lang === 'ur'
+                ? 'ڈاؤن لوڈ سے پہلے ایڈ دیکھیں'
+                : 'View Ad Once to Unlock Download'}
+            </span>
+          </div>
+
+          <h3 className={`text-lg font-extrabold leading-snug pr-6 ${lang === 'ur' ? 'font-urdu' : ''}`}>
+            {gameTitle}
+          </h3>
+        </div>
+
+        <div className="p-5 space-y-4">
+          {/* Step Status */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600">
+              <span className="inline-flex items-center gap-1.5">
+                {step === 'watch' && <Lock className="w-3.5 h-3.5 text-amber-600" />}
+                {step === 'countdown' && <Clock className="w-3.5 h-3.5 text-emerald-700 animate-pulse" />}
+                {step === 'ready' && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />}
+                <span className={lang === 'ur' ? 'font-urdu' : ''}>
+                  {step === 'watch'
+                    ? lang === 'ur'
+                      ? 'پہلے اسپانسرڈ ایڈ پر کلک کریں، پھر ڈاؤن لوڈ کھلے گا'
+                      : 'Step 1: Open the sponsored ad to unlock your download link'
+                    : step === 'countdown'
+                    ? lang === 'ur'
+                      ? `ایڈ تصدیق ہو رہا ہے... ${secondsLeft} سیکنڈ انتظار کریں`
+                      : `Verifying ad view... Unlocking in ${secondsLeft}s`
+                    : lang === 'ur'
+                    ? 'شکریہ! اب آپ گیم ڈاؤن لوڈ صفحہ کھول سکتے ہیں'
+                    : 'Thank you! Your game download page is now unlocked'}
+                </span>
+              </span>
+              <span className="font-mono text-slate-500">{progressPct}%</span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-600 transition-all duration-500"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+
+          <p className={`text-xs text-slate-600 leading-relaxed ${lang === 'ur' ? 'font-urdu' : ''}`}>
+            {step === 'watch'
+              ? lang === 'ur'
+                ? 'اسپانسرڈ ایڈ نئے ٹیب میں کھلے گا۔ 5 سیکنڈ بعد اس گیم کا ڈاؤن لوڈ لنک خودکار طریقے سے ان لاک ہو جائے گا۔'
+                : 'The sponsored ad opens safely in a new tab. After 5 seconds, the download button below unlocks automatically for this game.'
+              : step === 'countdown'
+              ? lang === 'ur'
+                ? 'براہِ کرم نئے ٹیب میں کھلا ایڈ دیکھیں — کچھ ہی سیکنڈ میں ڈاؤن لوڈ بٹن کھل جائے گا۔'
+                : 'Please keep the sponsored tab open for a moment — your download button will turn active automatically.'
+              : lang === 'ur'
+              ? 'نیچے دیے گئے سبز بٹن پر کلک کر کے اپنا ڈاؤن لوڈ صفحہ کھولیں۔'
+              : downloadAction.download && !downloadAction.target
+              ? 'Your file download has started automatically. Click below if you need to download it again.'
+              : 'Click the green button below to open your game download page right now.'}
+          </p>
+
+          <div className="flex flex-col gap-2.5 pt-1">
+            {step !== 'ready' && safeUrl && (
+              <a
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer sponsored"
+                onClick={() => {
+                  if (step === 'watch') {
+                    setSecondsLeft(GAME_AD_UNLOCK_SECONDS);
+                    setStep('countdown');
+                  }
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 text-sm font-extrabold shadow-sm transition-colors"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>
+                  {step === 'countdown'
+                    ? lang === 'ur'
+                      ? `ایڈ کھلا ہوا ہے (${secondsLeft}s)`
+                      : `Ad Opened — Unlocking (${secondsLeft}s)`
+                    : lang === 'ur'
+                    ? '1. اسپانسرڈ ایڈ دیکھیں (ان لاک کے لیے)'
+                    : '1. View Sponsored Ad to Unlock'}
+                </span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            )}
+
+            {step === 'ready' ? (
+              <a
+                href={downloadAction.href}
+                download={downloadAction.download}
+                target={downloadAction.target}
+                rel={downloadAction.rel}
+                onClick={() => {
+                  if (!autoTriggeredRef.current) {
+                    autoTriggeredRef.current = true;
+                    downloadAction.onDownload();
+                  }
+                  onClose();
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-extrabold shadow-md transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                <span>
+                  {lang === 'ur'
+                    ? 'ڈاؤن لوڈ صفحہ ابھی کھولیں'
+                    : 'Open Download Page Now'}
+                </span>
+                {downloadAction.target === '_blank' && <ExternalLink className="w-4 h-4 opacity-90" />}
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 text-xs font-bold cursor-not-allowed"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>
+                  {step === 'countdown'
+                    ? lang === 'ur'
+                      ? `ڈاؤن لوڈ ان لاک ہو رہا ہے (${secondsLeft}s)...`
+                      : `Unlocking Download (${secondsLeft}s)...`
+                    : lang === 'ur'
+                    ? '2. ڈاؤن لوڈ لاک ہے — پہلے ایڈ دیکھیں'
+                    : '2. Download Locked — View Ad First'}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
